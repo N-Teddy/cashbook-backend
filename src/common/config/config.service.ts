@@ -62,6 +62,92 @@ export class AppConfigService {
     return this.configService.get<string>('SWAGGER_PASSWORD', 'admin');
   }
 
+  get jwtSecret(): string {
+    return this.configService.get<string>('JWT_SECRET', 'super_secret_cashbook_jwt_key_2026');
+  }
+
+  get jwtExpiration(): string {
+    return this.configService.get<string>('JWT_EXPIRATION', '15m');
+  }
+
+  get jwtRefreshSecret(): string {
+    return this.configService.get<string>('JWT_REFRESH_SECRET', 'super_secret_cashbook_refresh_key_2026');
+  }
+
+  get jwtRefreshExpiration(): string {
+    return this.configService.get<string>('JWT_REFRESH_EXPIRATION', '30d');
+  }
+
+  get googleClientId(): string {
+    return this.configService.get<string>('GOOGLE_CLIENT_ID', '');
+  }
+
+  get googleClientIdWeb(): string {
+    return this.configService.get<string>('GOOGLE_CLIENT_ID_WEB', '');
+  }
+
+  get googleClientIdAndroid(): string {
+    return this.configService.get<string>('GOOGLE_CLIENT_ID_ANDROID', '');
+  }
+
+  get googleClientIdIos(): string {
+    return this.configService.get<string>('GOOGLE_CLIENT_ID_IOS', '');
+  }
+
+  get googleClientSecret(): string {
+    return this.configService.get<string>('GOOGLE_CLIENT_SECRET', '');
+  }
+
+  get googleAllowedClientIds(): string[] {
+    const ids = [
+      this.googleClientId,
+      this.googleClientIdWeb,
+      this.googleClientIdAndroid,
+      this.googleClientIdIos,
+    ].filter((id) => Boolean(id && id.trim().length > 0));
+    return ids;
+  }
+
+
+  get smtpHost(): string {
+    return this.configService.get<string>('SMTP_HOST', 'localhost');
+  }
+
+  get smtpPort(): number {
+    return Number(this.configService.get<number>('SMTP_PORT', 1025));
+  }
+
+  get smtpSecure(): boolean {
+    const val = this.configService.get<string | boolean>('SMTP_SECURE', false);
+    return val === true || val === 'true';
+  }
+
+  get smtpUser(): string {
+    return this.configService.get<string>('SMTP_USER', '');
+  }
+
+  get smtpPass(): string {
+    return this.configService.get<string>('SMTP_PASS', '');
+  }
+
+  get smtpFrom(): string {
+    return this.configService.get<string>('SMTP_FROM', 'Cashbook <no-reply@cashbook.local>');
+  }
+
+  get saltRoundsPassword(): number {
+    return this.configService.get<number>('SALT_ROUNDS_PASSWORD', 12);
+  }
+
+  get saltRoundsOtp(): number {
+    return this.configService.get<number>('SALT_ROUNDS_OTP', 10);
+  }
+
+  get saltRoundsPin(): number {
+    return this.configService.get<number>('SALT_ROUNDS_PIN', 10);
+  }
+
+
+
   getDocumentBuilder() {
     return new DocumentBuilder()
       .setTitle('Cashbook REST API')

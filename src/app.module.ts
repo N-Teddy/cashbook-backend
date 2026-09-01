@@ -4,9 +4,13 @@ import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { AppLoggerModule } from './common/logger/logger.module';
 import { DatabaseModule } from './database/database.module';
+import { AppConfigModule } from './common/config/config.module';
 import { AppConfigService } from './common/config/config.service';
 import { HealthModule } from './modules/health/health.module';
 import { AppEventsModule } from './common/events/events.module';
+import { AuthModule } from './modules/auth/auth.module';
+import { ProfilesModule } from './modules/profiles/profiles.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
 
 @Module({
   imports: [
@@ -14,6 +18,7 @@ import { AppEventsModule } from './common/events/events.module';
       isGlobal: true,
       envFilePath: ['.env', '.env.example'],
     }),
+    AppConfigModule,
     EventEmitterModule.forRoot(),
     ThrottlerModule.forRoot([
       {
@@ -25,8 +30,10 @@ import { AppEventsModule } from './common/events/events.module';
     AppEventsModule,
     DatabaseModule,
     HealthModule,
+    AuthModule,
+    ProfilesModule,
+    NotificationsModule,
   ],
-  providers: [AppConfigService],
-  exports: [AppConfigService],
 })
 export class AppModule {}
+

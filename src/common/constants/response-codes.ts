@@ -136,6 +136,12 @@ export const RESPONSE_CODES = {
     silent: true,
     notificationStyle: 'success' as const,
   },
+  OTP_RESEND_SUCCESS: {
+    code: 2004,
+    messageKey: 'success.otpResend',
+    defaultMessage: 'A new OTP verification code has been sent to your email.',
+    notificationStyle: 'success' as const,
+  },
   UNAUTHORIZED: {
     code: 2050,
     messageKey: 'error.unauthorized',
@@ -184,6 +190,23 @@ export const RESPONSE_CODES = {
     notificationStyle: 'warning' as const,
     status: 409,
   },
+  OAUTH_ACCOUNT_PASSWORD_MISSING: {
+    code: 2056,
+    messageKey: 'error.oauthAccountPasswordMissing',
+    defaultMessage: 'This account was created via Google Sign-In. Please sign in with Google or perform account linking.',
+    severity: 'WARNING' as const,
+    notificationStyle: 'warning' as const,
+    status: 400,
+  },
+  CANNOT_CHANGE_OAUTH_PASSWORD: {
+    code: 2057,
+    messageKey: 'error.cannotChangeOauthPassword',
+    defaultMessage: 'Password cannot be changed because this account was created via Google Sign-In. Use Account Linking to set a password.',
+    severity: 'WARNING' as const,
+    notificationStyle: 'warning' as const,
+    status: 400,
+  },
+
 
   // Profiles Domain Codes (3000 - 3099)
   PROFILE_CREATED: {

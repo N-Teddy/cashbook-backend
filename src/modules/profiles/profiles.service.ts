@@ -1,0 +1,198 @@
+import { Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import * as bcrypt from 'bcrypt';
+import { ProfileEntity } from '../../database/entities/profile.entity';
+import { UserEntity } from '../../database/entities/user.entity';
+import { AppEventsService } from '../../common/events/events.service';
+import { APP_EVENTS } from '../../common/events/app-events';
+import { CustomErrorException } from '../../common/exceptions/custom-error.exception';
+import { RESPONSE_CODES } from '../../common/constants/response-codes';
+import { AppConfigService } from '../../common/config/config.service';
+import { CreateProfileDto } from './dto/create-profile.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
+import { VerifyPinDto } from './dto/verify-pin.dto';
+import { ChangePinDto } from './dto/change-pin.dto';
+
+@Injectable()
+export class ProfilesService {
+  constructor(
+    @InjectRepository(ProfileEntity)
+    private readonly profileRepository: Repository<ProfileEntity>,
+    @InjectRepository(UserEntity)
+    private readonly userRepository: Repository<UserEntity>,
+    private readonly eventsService: AppEventsService,
+    private readonly configService: AppConfigService,
+  ) {}
+
+  async createProfile(userId: string, dto: CreateProfileDto): Promise<ProfileEntity> {
+    const existingProfiles = await this.profileRepository.find({
+      where: { userId },
+    });
+
+    const isFirstProfile = existingProfiles.length === 0;
+    const isDefault = dto.isDefault !== undefined ? dto.isDefault : isFirstProfile;
+
+    if (isDefault && existingProfiles.length > 0) {
+      await this.profileRepository.update({ userId }, { isDefault: false });
+    }
+
+    let pinHash: string | undefined = undefined;
+    if (dto.pin && dto.isLockEnabled) {
+      pinHash = await bcrypt.hash(dto.pin, this.configService.saltRoundsPin);
+    }
+
+
+    const profile = this.profileRepository.create({
+      userId,
+      name: dto.name,
+      avatarUrl: dto.avatarUrl,
+      country: dto.country.toUpperCase(),
+      currency: dto.currency.toUpperCase(),
+      isDefault,
+      isLockEnabled: dto.isLockEnabled ?? false,
+      isBiometricEnabled: dto.isBiometricEnabled ?? false,
+      pinHash,
+    });
+
+    const savedProfile = await this.profileRepository.save(profile);
+
+    await this.userRepository.update({ id: userId }, { profileCompleted: true });
+
+    this.eventsService.emit(APP_EVENTS.PROFILE_CREATED, {
+      profileId: savedProfile.id,
+      userId,
+      name: savedProfile.name,
+      currency: savedProfile.currency,
+      timestamp: new Date(),
+    });
+
+    return savedProfile;
+  }
+
+  async findAllUserProfiles(userId: string): Promise<ProfileEntity[]> {
+    return this.profileRepository.find({
+      where: { userId },
+      order: { isDefault: 'DESC', createdAt: 'ASC' },
+    });
+  }
+
+  async findProfileById(userId: string, profileId: string): Promise<ProfileEntity> {
+    const profile = await this.profileRepository.findOne({
+      where: { id: profileId, userId },
+    });
+
+    if (!profile) {
+      throw new CustomErrorException(RESPONSE_CODES.PROFILE_NOT_FOUND);
+    }
+
+    return profile;
+  }
+
+  async updateProfile(
+    userId: string,
+    profileId: string,
+    dto: UpdateProfileDto,
+  ): Promise<ProfileEntity> {
+    const profile = await this.findProfileById(userId, profileId);
+
+    if (dto.name !== undefined) profile.name = dto.name;
+    if (dto.avatarUrl !== undefined) profile.avatarUrl = dto.avatarUrl;
+    if (dto.country !== undefined) profile.country = dto.country.toUpperCase();
+    if (dto.currency !== undefined) profile.currency = dto.currency.toUpperCase();
+    if (dto.isLockEnabled !== undefined) profile.isLockEnabled = dto.isLockEnabled;
+    if (dto.isBiometricEnabled !== undefined) profile.isBiometricEnabled = dto.isBiometricEnabled;
+
+    if (dto.pin && dto.isLockEnabled) {
+      profile.pinHash = await bcrypt.hash(dto.pin, this.configService.saltRoundsPin);
+    } else if (dto.isLockEnabled === false) {
+      profile.pinHash = null;
+    }
+
+    if (dto.isDefault) {
+      await this.profileRepository.update({ userId }, { isDefault: false });
+      profile.isDefault = true;
+    }
+
+    return this.profileRepository.save(profile);
+  }
+
+  async deleteProfile(userId: string, profileId: string): Promise<{ message: string }> {
+    const profiles = await this.findAllUserProfiles(userId);
+
+    if (profiles.length <= 1) {
+      throw new CustomErrorException(RESPONSE_CODES.BAD_REQUEST, {
+        message: 'Cannot delete the only active profile. Users must maintain at least one profile.',
+      });
+    }
+
+    const profileToDelete = profiles.find((p) => p.id === profileId);
+    if (!profileToDelete) {
+      throw new CustomErrorException(RESPONSE_CODES.PROFILE_NOT_FOUND);
+    }
+
+    await this.profileRepository.softDelete({ id: profileId, userId });
+
+    if (profileToDelete.isDefault) {
+      const remaining = profiles.filter((p) => p.id !== profileId);
+      if (remaining.length > 0) {
+        await this.profileRepository.update({ id: remaining[0].id }, { isDefault: true });
+      }
+    }
+
+    return { message: 'Profile deleted successfully.' };
+  }
+
+  async setDefaultProfile(userId: string, profileId: string): Promise<ProfileEntity> {
+    const profile = await this.findProfileById(userId, profileId);
+
+    await this.profileRepository.update({ userId }, { isDefault: false });
+    profile.isDefault = true;
+    return this.profileRepository.save(profile);
+  }
+
+  async verifyPin(
+    userId: string,
+    profileId: string,
+    dto: VerifyPinDto,
+  ): Promise<{ valid: boolean }> {
+    const profile = await this.findProfileById(userId, profileId);
+
+    if (!profile.isLockEnabled || !profile.pinHash) {
+      return { valid: true };
+    }
+
+    const isValid = await bcrypt.compare(dto.pin, profile.pinHash);
+    if (!isValid) {
+      throw new CustomErrorException(RESPONSE_CODES.INVALID_CREDENTIALS, {
+        message: 'Incorrect profile PIN code.',
+      });
+    }
+
+    return { valid: true };
+  }
+
+  async changePin(
+    userId: string,
+    profileId: string,
+    dto: ChangePinDto,
+  ): Promise<{ message: string }> {
+    const profile = await this.findProfileById(userId, profileId);
+
+    if (profile.pinHash && dto.oldPin) {
+      const isValid = await bcrypt.compare(dto.oldPin, profile.pinHash);
+      if (!isValid) {
+        throw new CustomErrorException(RESPONSE_CODES.INVALID_CREDENTIALS, {
+          message: 'Incorrect current profile PIN code.',
+        });
+      }
+    }
+
+    profile.pinHash = await bcrypt.hash(dto.newPin, this.configService.saltRoundsPin);
+
+    profile.isLockEnabled = true;
+    await this.profileRepository.save(profile);
+
+    return { message: 'Profile PIN updated successfully.' };
+  }
+}

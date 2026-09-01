@@ -1,0 +1,29 @@
+import { Entity, Column, ManyToOne, JoinColumn, Index } from 'typeorm';
+import { BaseEntity } from './base.entity';
+import { UserEntity } from './user.entity';
+
+@Entity('refresh_tokens')
+export class RefreshTokenEntity extends BaseEntity {
+  @Index()
+  @Column({ name: 'user_id', type: 'uuid' })
+  userId: string;
+
+  @ManyToOne(() => UserEntity, (user) => user.refreshTokens, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'user_id' })
+  user: UserEntity;
+
+  @Column({ name: 'token_hash', type: 'varchar' })
+  tokenHash: string;
+
+  @Column({ name: 'device_info', type: 'varchar', nullable: true })
+  deviceInfo?: string | null;
+
+  @Column({ name: 'ip_address', type: 'varchar', nullable: true })
+  ipAddress?: string | null;
+
+  @Column({ name: 'expires_at', type: 'timestamp with time zone' })
+  expiresAt: Date;
+
+  @Column({ name: 'is_revoked', type: 'boolean', default: false })
+  isRevoked: boolean;
+}
