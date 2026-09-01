@@ -3,6 +3,7 @@ import { BaseEntity } from './base.entity';
 import { UserEntity } from './user.entity';
 
 @Entity('refresh_tokens')
+@Index('IDX_refresh_user_revoked', ['userId', 'isRevoked'])
 export class RefreshTokenEntity extends BaseEntity {
   @Index()
   @Column({ name: 'user_id', type: 'uuid' })

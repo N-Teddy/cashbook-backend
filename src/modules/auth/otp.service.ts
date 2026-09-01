@@ -55,7 +55,13 @@ export class OtpService {
     });
 
     await this.otpRepository.save(otpEntity);
-    await this.notificationsService.sendOtpEmail(cleanEmail, code, type);
+
+    try {
+      await this.notificationsService.sendOtpEmail(cleanEmail, code, type);
+    } catch (error) {
+      // Don't rethrow — OTP is saved in DB, user can retry via resend-otp
+      console.error(`Failed to send OTP email to ${cleanEmail}:`, error);
+    }
   }
 
 

@@ -102,15 +102,22 @@ export class AuthService {
 
     const passwordHash = await bcrypt.hash(dto.password, this.configService.saltRoundsPassword);
 
-    const user = this.userRepository.create({
-      email: cleanEmail,
-      passwordHash,
-      providers: ['email_password'],
-      emailVerified: false,
-      profileCompleted: false,
-    });
-
-    await this.userRepository.save(user);
+    let user: UserEntity;
+    try {
+      user = this.userRepository.create({
+        email: cleanEmail,
+        passwordHash,
+        providers: ['email_password'],
+        emailVerified: false,
+        profileCompleted: false,
+      });
+      await this.userRepository.save(user);
+    } catch (error: any) {
+      if (error.code === '23505') {
+        throw new CustomErrorException(RESPONSE_CODES.USER_ALREADY_EXISTS);
+      }
+      throw error;
+    }
 
     this.eventsService.emit(APP_EVENTS.USER_REGISTERED, {
       userId: user.id,
@@ -314,37 +321,61 @@ export class AuthService {
   }
 
   async refreshToken(dto: RefreshTokenDto): Promise<AuthTokens> {
+    let payload: any;
     try {
-      const payload = this.jwtService.verify(dto.refreshToken, {
+      payload = this.jwtService.verify(dto.refreshToken, {
         secret: this.configService.jwtRefreshSecret,
         algorithms: ['HS256'],
       });
-
-      if (payload.type !== 'refresh') {
-        throw new CustomErrorException(RESPONSE_CODES.UNAUTHORIZED, {
-          message: 'Invalid token type for refresh.',
-        });
-      }
-
-      const tokenRecord = await this.refreshTokenRepository.findOne({
-        where: { userId: payload.sub, isRevoked: false },
-      });
-
-      if (!tokenRecord || tokenRecord.expiresAt < new Date()) {
-        throw new CustomErrorException(RESPONSE_CODES.TOKEN_EXPIRED);
-      }
-
-      const user = await this.userRepository.findOne({ where: { id: payload.sub } });
-      if (!user) {
-        throw new CustomErrorException(RESPONSE_CODES.USER_NOT_FOUND);
-      }
-
-      return await this.generateTokens(user.id, user.email);
-    } catch (error) {
+    } catch {
       throw new CustomErrorException(RESPONSE_CODES.TOKEN_EXPIRED, {
         message: 'Invalid or expired refresh token.',
       });
     }
+
+    if (payload.type !== 'refresh') {
+      throw new CustomErrorException(RESPONSE_CODES.UNAUTHORIZED, {
+        message: 'Invalid token type for refresh.',
+      });
+    }
+
+    // Find all non-revoked tokens for this user and verify the hash
+    const tokenRecords = await this.refreshTokenRepository.find({
+      where: { userId: payload.sub, isRevoked: false },
+    });
+
+    let matchedRecord: RefreshTokenEntity | null = null;
+    for (const record of tokenRecords) {
+      if (record.expiresAt >= new Date()) {
+        const isMatch = await bcrypt.compare(dto.refreshToken, record.tokenHash);
+        if (isMatch) {
+          matchedRecord = record;
+          break;
+        }
+      }
+    }
+
+    if (!matchedRecord) {
+      // Possible token reuse attack — revoke all tokens for safety
+      await this.refreshTokenRepository.update(
+        { userId: payload.sub },
+        { isRevoked: true },
+      );
+      throw new CustomErrorException(RESPONSE_CODES.TOKEN_EXPIRED, {
+        message: 'Refresh token invalid or already used. All sessions revoked for security.',
+      });
+    }
+
+    // Revoke the used token (rotation)
+    matchedRecord.isRevoked = true;
+    await this.refreshTokenRepository.save(matchedRecord);
+
+    const user = await this.userRepository.findOne({ where: { id: payload.sub } });
+    if (!user) {
+      throw new CustomErrorException(RESPONSE_CODES.USER_NOT_FOUND);
+    }
+
+    return await this.generateTokens(user.id, user.email);
   }
 
   async logout(userId: string): Promise<{ message: string }> {
@@ -477,6 +508,9 @@ export class AuthService {
   }
 
   private async generateTokens(userId: string, email: string): Promise<AuthTokens> {
+    // Clean up old revoked tokens for this user
+    await this.refreshTokenRepository.delete({ userId, isRevoked: true });
+
     const payload = { sub: userId, email, type: 'access' };
     const accessToken = this.jwtService.sign(payload, {
       secret: this.configService.jwtSecret,

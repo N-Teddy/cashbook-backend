@@ -6,6 +6,7 @@ export { OtpType };
 
 
 @Entity('email_otps')
+@Index('IDX_otp_email_type_active', ['email', 'type', 'isUsed'])
 export class EmailOtpEntity extends BaseEntity {
   @Index()
   @Column({ type: 'varchar', length: 255 })

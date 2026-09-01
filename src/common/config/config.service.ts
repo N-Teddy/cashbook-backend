@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { DocumentBuilder, OmitType } from '@nestjs/swagger';
+import { DocumentBuilder } from '@nestjs/swagger';
 
 @Injectable()
 export class AppConfigService {
@@ -35,7 +35,9 @@ export class AppConfigService {
   }
 
   get dbPassword(): string {
-    return this.configService.get<string>('DB_PASSWORD', 'postgres');
+    const password = this.configService.get<string>('DB_PASSWORD');
+    if (!password) throw new Error('FATAL: DB_PASSWORD environment variable is not set.');
+    return password;
   }
 
   get dbName(): string {
@@ -43,7 +45,8 @@ export class AppConfigService {
   }
 
   get dbSynchronize(): boolean {
-    return this.configService.get<boolean>('DB_SYNCHRONIZE', true);
+    if (this.isProduction) return false;
+    return this.configService.get<boolean>('DB_SYNCHRONIZE', false);
   }
 
   get dbLogging(): boolean {
@@ -59,11 +62,15 @@ export class AppConfigService {
   }
 
   get swaggerPassword(): string {
-    return this.configService.get<string>('SWAGGER_PASSWORD', 'admin');
+    const password = this.configService.get<string>('SWAGGER_PASSWORD');
+    if (!password) throw new Error('FATAL: SWAGGER_PASSWORD environment variable is not set.');
+    return password;
   }
 
   get jwtSecret(): string {
-    return this.configService.get<string>('JWT_SECRET', 'super_secret_cashbook_jwt_key_2026');
+    const secret = this.configService.get<string>('JWT_SECRET');
+    if (!secret) throw new Error('FATAL: JWT_SECRET environment variable is not set.');
+    return secret;
   }
 
   get jwtExpiration(): string {
@@ -71,7 +78,9 @@ export class AppConfigService {
   }
 
   get jwtRefreshSecret(): string {
-    return this.configService.get<string>('JWT_REFRESH_SECRET', 'super_secret_cashbook_refresh_key_2026');
+    const secret = this.configService.get<string>('JWT_REFRESH_SECRET');
+    if (!secret) throw new Error('FATAL: JWT_REFRESH_SECRET environment variable is not set.');
+    return secret;
   }
 
   get jwtRefreshExpiration(): string {
@@ -108,6 +117,13 @@ export class AppConfigService {
     return ids;
   }
 
+  get corsOrigins(): (string | RegExp)[] {
+    if (this.isProduction) {
+      const origins = this.configService.get<string>('CORS_ORIGINS', '');
+      return origins ? origins.split(',').map((o) => o.trim()) : [];
+    }
+    return [/^http:\/\/localhost:\d+$/];
+  }
 
   get smtpHost(): string {
     return this.configService.get<string>('SMTP_HOST', 'localhost');

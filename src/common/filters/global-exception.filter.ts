@@ -128,11 +128,25 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       reqId,
       code: errorDef.code,
       status,
-      body: request.body,
+      body: this.sanitizeBody(request.body),
       stack: exception instanceof Error ? exception.stack : undefined,
     });
 
     response.status(status).json(payload);
+  }
+
+  private sanitizeBody(body: any): any {
+    if (!body || typeof body !== 'object') return body;
+    const sanitized = { ...body };
+    const sensitiveKeys = [
+      'password', 'currentPassword', 'newPassword',
+      'pin', 'oldPin', 'newPin',
+      'code', 'refreshToken', 'idToken',
+    ];
+    for (const key of sensitiveKeys) {
+      if (key in sanitized) sanitized[key] = '[REDACTED]';
+    }
+    return sanitized;
   }
 
   private isExceptionResponseBody(response: unknown): response is ExceptionResponseBody {

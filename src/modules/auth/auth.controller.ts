@@ -2,6 +2,7 @@ import { Controller, Post, Get, Body, UseGuards, HttpCode, HttpStatus, Res } fro
 import type { Response } from 'express';
 
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { AuthService, AuthResponse, AuthTokens } from './auth.service';
 import { Public } from '../../common/decorators/public.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -17,37 +18,44 @@ import { ChangePasswordDto } from './dto/change-password.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { LinkAccountDto } from './dto/link-account.dto';
+import { AppConfigService } from '../../common/config/config.service';
 
 @ApiTags('Authentication')
 @Controller('auth')
 @UseGuards(JwtAuthGuard)
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly configService: AppConfigService,
+  ) {}
 
   private setAuthCookies(res: Response, tokens?: AuthTokens) {
     if (!tokens) return;
+    const cookiePath = `/${this.configService.globalPrefix}/auth`;
     res.cookie('access_token', tokens.accessToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
+      secure: this.configService.isProduction,
       sameSite: 'lax',
       maxAge: 15 * 60 * 1000,
     });
     res.cookie('refresh_token', tokens.refreshToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
+      secure: this.configService.isProduction,
       sameSite: 'lax',
-      path: '/api/v1/auth',
+      path: cookiePath,
       maxAge: 30 * 24 * 60 * 60 * 1000,
     });
   }
 
   private clearAuthCookies(res: Response) {
+    const cookiePath = `/${this.configService.globalPrefix}/auth`;
     res.clearCookie('access_token');
-    res.clearCookie('refresh_token', { path: '/api/v1/auth' });
+    res.clearCookie('refresh_token', { path: cookiePath });
   }
 
   @Public()
   @Post('register')
+  @Throttle({ default: { ttl: 60000, limit: 5 } })
   @ApiOperation({ summary: 'Register a new user with Email & Password' })
   @ApiResponse({ status: 201, description: 'Registration initiated. OTP sent to email.' })
   async register(@Body() dto: RegisterDto): Promise<AuthResponse> {
@@ -56,6 +64,7 @@ export class AuthController {
 
   @Public()
   @Post('login')
+  @Throttle({ default: { ttl: 60000, limit: 5 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Log in with Email & Password' })
   @ApiResponse({ status: 200, description: 'Login successful or OTP required.' })
@@ -98,6 +107,7 @@ export class AuthController {
 
   @Public()
   @Post('resend-otp')
+  @Throttle({ default: { ttl: 60000, limit: 3 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Resend OTP verification code' })
   @ApiResponse({ status: 200, description: 'New OTP code sent.' })
@@ -160,6 +170,7 @@ export class AuthController {
 
   @Public()
   @Post('forgot-password')
+  @Throttle({ default: { ttl: 60000, limit: 3 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Request password reset OTP code' })
   @ApiResponse({ status: 200, description: 'Password reset OTP dispatched.' })
@@ -169,6 +180,7 @@ export class AuthController {
 
   @Public()
   @Post('reset-password')
+  @Throttle({ default: { ttl: 60000, limit: 5 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Reset password with OTP code' })
   @ApiResponse({ status: 200, description: 'Password reset successfully.' })

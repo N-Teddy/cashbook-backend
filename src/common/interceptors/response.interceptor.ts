@@ -98,7 +98,12 @@ export class ResponseInterceptor<T>
   private isSuccessResponsePayload(
     res: unknown,
   ): res is SuccessResponsePayload<unknown> {
-    return typeof res === 'object' && res !== null && 'data' in res;
+    return (
+      typeof res === 'object' &&
+      res !== null &&
+      'data' in res &&
+      ('successCode' in res || 'silent' in res)
+    );
   }
 
   private isPaginatedResponsePayload(

@@ -144,11 +144,17 @@ export class ProfilesService {
   }
 
   async setDefaultProfile(userId: string, profileId: string): Promise<ProfileEntity> {
-    const profile = await this.findProfileById(userId, profileId);
-
-    await this.profileRepository.update({ userId }, { isDefault: false });
-    profile.isDefault = true;
-    return this.profileRepository.save(profile);
+    return this.profileRepository.manager.transaction(async (manager) => {
+      await manager.update(ProfileEntity, { userId }, { isDefault: false });
+      const profile = await manager.findOne(ProfileEntity, {
+        where: { id: profileId, userId },
+      });
+      if (!profile) {
+        throw new CustomErrorException(RESPONSE_CODES.PROFILE_NOT_FOUND);
+      }
+      profile.isDefault = true;
+      return manager.save(profile);
+    });
   }
 
   async verifyPin(
