@@ -6,6 +6,7 @@ import { AppLoggerModule } from './common/logger/logger.module';
 import { DatabaseModule } from './database/database.module';
 import { AppConfigService } from './common/config/config.service';
 import { HealthModule } from './modules/health/health.module';
+import { AppEventsModule } from './common/events/events.module';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { HealthModule } from './modules/health/health.module';
       },
     ]),
     AppLoggerModule,
+    AppEventsModule,
     DatabaseModule,
     HealthModule,
   ],
