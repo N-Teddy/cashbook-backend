@@ -1,8 +1,98 @@
-import { NestFactory } from '@nestjs/core';
+import * as dns from 'dns';
+dns.setDefaultResultOrder('ipv4first');
+
+import { NestFactory, Reflector } from '@nestjs/core';
+import { ValidationPipe } from '@nestjs/common';
+import helmet from 'helmet';
+import compression from 'compression';
+import { SwaggerModule } from '@nestjs/swagger';
+import { apiReference } from '@scalar/nestjs-api-reference';
+import { Logger } from 'nestjs-pino';
+
 import { AppModule } from './app.module';
+import { AppConfigService } from './common/config/config.service';
+import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
+import { ResponseInterceptor } from './common/interceptors/response.interceptor';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
-  await app.listen(process.env.PORT ?? 3000);
+  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+
+  // Use Pino Logger for Loki Alloy integration
+  app.useLogger(app.get(Logger));
+
+  // Global Exception Filter
+  app.useGlobalFilters(new GlobalExceptionFilter());
+
+  // Global Response Interceptor
+  app.useGlobalInterceptors(new ResponseInterceptor(app.get(Reflector)));
+
+  // Security & Optimization Middleware
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+      contentSecurityPolicy: false, // Disabled global CSP to allow Scalar & Swagger UI inline scripts & CDNs
+    }),
+  );
+  app.use(compression());
+
+  const configService = app.get(AppConfigService);
+
+  // Global Prefix
+  app.setGlobalPrefix(configService.globalPrefix);
+
+  // Global Validation Pipe
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      transform: true,
+      forbidNonWhitelisted: true,
+    }),
+  );
+
+  // OpenAPI & Scalar API Reference Setup
+  const documentConfig = configService.getDocumentBuilder();
+  const document = SwaggerModule.createDocument(app, documentConfig);
+
+  // Swagger UI
+  SwaggerModule.setup(configService.swaggerPrefix, app, document, {
+    swaggerOptions: {
+      persistAuthorization: true,
+    },
+  });
+
+  // Scalar API Reference
+  app.use(
+    '/docs',
+    apiReference({
+      spec: {
+        content: document,
+      },
+    }),
+  );
+
+  // CORS Configuration
+  app.enableCors({
+    origin: true,
+    methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
+    allowedHeaders: '*',
+    credentials: true,
+  });
+
+  app.enableShutdownHooks();
+
+  const port = configService.port;
+  await app.listen(port);
+
+  const logger = app.get(Logger);
+  logger.log(
+    `Cashbook Backend operational at: http://localhost:${port}/${configService.globalPrefix}`,
+  );
+  logger.log(
+    `Scalar API Reference available at: http://localhost:${port}/docs`,
+  );
+  logger.log(
+    `Swagger Documentation available at: http://localhost:${port}/${configService.swaggerPrefix}`,
+  );
 }
+
 bootstrap();

@@ -1,0 +1,269 @@
+export type Severity = 'INFO' | 'WARNING' | 'ERROR' | 'CRITICAL';
+export type NotificationStyle = 'success' | 'info' | 'warning' | 'error' | 'critical';
+
+export interface SuccessDefinition {
+  code: number;
+  messageKey: string;
+  defaultMessage: string;
+  silent?: boolean;
+  notificationStyle?: NotificationStyle;
+}
+
+export interface ErrorDefinition {
+  code: number;
+  messageKey: string;
+  defaultMessage: string;
+  severity?: Severity;
+  status?: number;
+  notificationStyle?: NotificationStyle;
+}
+
+export const RESPONSE_CODES = {
+  // Generic Success Codes (1000 - 1049)
+  SUCCESS: {
+    code: 1000,
+    messageKey: 'success.generic',
+    defaultMessage: 'Operation completed successfully.',
+    silent: true,
+    notificationStyle: 'success' as const,
+  },
+  CREATED: {
+    code: 1001,
+    messageKey: 'success.created',
+    defaultMessage: 'Resource created successfully.',
+    notificationStyle: 'success' as const,
+  },
+  UPDATED: {
+    code: 1002,
+    messageKey: 'success.updated',
+    defaultMessage: 'Resource updated successfully.',
+    notificationStyle: 'success' as const,
+  },
+  DELETED: {
+    code: 1003,
+    messageKey: 'success.deleted',
+    defaultMessage: 'Resource deleted successfully.',
+    silent: true,
+    notificationStyle: 'success' as const,
+  },
+  FETCHED: {
+    code: 1004,
+    messageKey: 'success.fetched',
+    defaultMessage: 'Resources retrieved successfully.',
+    silent: true,
+    notificationStyle: 'info' as const,
+  },
+
+  // Generic Exception Codes (1050 - 1099)
+  UNKNOWN_EXCEPTION: {
+    code: 1050,
+    messageKey: 'error.unknown',
+    defaultMessage: 'An unexpected error occurred.',
+    severity: 'CRITICAL' as const,
+    notificationStyle: 'critical' as const,
+  },
+  INTERNAL_SERVER_ERROR: {
+    code: 1051,
+    messageKey: 'error.internal',
+    defaultMessage: 'Internal server error.',
+    severity: 'CRITICAL' as const,
+    notificationStyle: 'critical' as const,
+  },
+  VALIDATION_ERROR: {
+    code: 1052,
+    messageKey: 'error.validation',
+    defaultMessage: 'Validation error.',
+    severity: 'WARNING' as const,
+    notificationStyle: 'warning' as const,
+  },
+  BAD_REQUEST: {
+    code: 1053,
+    messageKey: 'error.badRequest',
+    defaultMessage: 'Bad request.',
+    severity: 'WARNING' as const,
+    notificationStyle: 'warning' as const,
+    status: 400,
+  },
+  NOT_FOUND: {
+    code: 1054,
+    messageKey: 'error.notFound',
+    defaultMessage: 'Resource not found.',
+    severity: 'ERROR' as const,
+    notificationStyle: 'error' as const,
+    status: 404,
+  },
+  CONFLICT: {
+    code: 1055,
+    messageKey: 'error.conflict',
+    defaultMessage: 'This resource already exists.',
+    severity: 'ERROR' as const,
+    notificationStyle: 'error' as const,
+    status: 409,
+  },
+  TOO_MANY_REQUESTS: {
+    code: 1056,
+    messageKey: 'error.tooManyRequests',
+    defaultMessage: "You're moving too fast! Please slow down and try again in a moment.",
+    severity: 'WARNING' as const,
+    notificationStyle: 'warning' as const,
+    status: 429,
+  },
+
+  // Auth & Security Codes (2000 - 2099)
+  REGISTER_SUCCESS: {
+    code: 2000,
+    messageKey: 'success.register',
+    defaultMessage: 'Registration successful.',
+    notificationStyle: 'success' as const,
+  },
+  LOGIN_SUCCESS: {
+    code: 2001,
+    messageKey: 'success.login',
+    defaultMessage: 'Login successful.',
+    notificationStyle: 'success' as const,
+  },
+  TOKEN_REFRESH_SUCCESS: {
+    code: 2002,
+    messageKey: 'success.tokenRefresh',
+    defaultMessage: 'Token refreshed successfully.',
+    silent: true,
+    notificationStyle: 'success' as const,
+  },
+  LOGOUT_SUCCESS: {
+    code: 2003,
+    messageKey: 'success.logout',
+    defaultMessage: 'Logged out successfully.',
+    silent: true,
+    notificationStyle: 'success' as const,
+  },
+  UNAUTHORIZED: {
+    code: 2050,
+    messageKey: 'error.unauthorized',
+    defaultMessage: 'Unauthorized access.',
+    severity: 'ERROR' as const,
+    notificationStyle: 'error' as const,
+    status: 401,
+  },
+  INVALID_CREDENTIALS: {
+    code: 2051,
+    messageKey: 'error.invalidCredentials',
+    defaultMessage: 'Invalid credentials.',
+    severity: 'ERROR' as const,
+    notificationStyle: 'error' as const,
+    status: 401,
+  },
+  TOKEN_EXPIRED: {
+    code: 2052,
+    messageKey: 'error.tokenExpired',
+    defaultMessage: 'Token has expired.',
+    severity: 'ERROR' as const,
+    notificationStyle: 'error' as const,
+    status: 401,
+  },
+  FORBIDDEN_ACCESS: {
+    code: 2053,
+    messageKey: 'error.forbiddenAccess',
+    defaultMessage: 'Access denied: Insufficient permissions.',
+    severity: 'ERROR' as const,
+    notificationStyle: 'error' as const,
+    status: 403,
+  },
+  USER_NOT_FOUND: {
+    code: 2054,
+    messageKey: 'error.userNotFound',
+    defaultMessage: 'User not found.',
+    severity: 'ERROR' as const,
+    notificationStyle: 'error' as const,
+    status: 404,
+  },
+  USER_ALREADY_EXISTS: {
+    code: 2055,
+    messageKey: 'error.userAlreadyExists',
+    defaultMessage: 'A user with this email already exists.',
+    severity: 'WARNING' as const,
+    notificationStyle: 'warning' as const,
+    status: 409,
+  },
+
+  // Profiles Domain Codes (3000 - 3099)
+  PROFILE_CREATED: {
+    code: 3000,
+    messageKey: 'success.profileCreated',
+    defaultMessage: 'Profile created successfully.',
+    notificationStyle: 'success' as const,
+  },
+  PROFILE_SWITCHED: {
+    code: 3001,
+    messageKey: 'success.profileSwitched',
+    defaultMessage: 'Profile switched successfully.',
+    notificationStyle: 'success' as const,
+  },
+  PROFILE_NOT_FOUND: {
+    code: 3050,
+    messageKey: 'error.profileNotFound',
+    defaultMessage: 'Profile not found.',
+    severity: 'ERROR' as const,
+    notificationStyle: 'error' as const,
+    status: 404,
+  },
+  PROFILE_HEADER_MISSING: {
+    code: 3051,
+    messageKey: 'error.profileHeaderMissing',
+    defaultMessage: 'The X-Profile-Id header is required for this operation.',
+    severity: 'WARNING' as const,
+    notificationStyle: 'warning' as const,
+    status: 400,
+  },
+  PROFILE_ACCESS_DENIED: {
+    code: 3052,
+    messageKey: 'error.profileAccessDenied',
+    defaultMessage: 'You do not have access to this profile.',
+    severity: 'ERROR' as const,
+    notificationStyle: 'error' as const,
+    status: 403,
+  },
+
+  // Sync Engine Codes (4000 - 4099)
+  SYNC_PUSH_SUCCESS: {
+    code: 4000,
+    messageKey: 'success.syncPush',
+    defaultMessage: 'Push changes ingested successfully.',
+    silent: true,
+    notificationStyle: 'success' as const,
+  },
+  SYNC_PULL_SUCCESS: {
+    code: 4001,
+    messageKey: 'success.syncPull',
+    defaultMessage: 'Pull changes retrieved successfully.',
+    silent: true,
+    notificationStyle: 'info' as const,
+  },
+  SYNC_CONFLICT: {
+    code: 4050,
+    messageKey: 'error.syncConflict',
+    defaultMessage: 'Synchronization conflict detected.',
+    severity: 'WARNING' as const,
+    notificationStyle: 'warning' as const,
+    status: 409,
+  },
+
+  // Health & Database Codes (9000 - 9099)
+  HEALTHY: {
+    code: 9000,
+    messageKey: 'success.healthy',
+    defaultMessage: 'All backend systems operational.',
+    silent: true,
+    notificationStyle: 'success' as const,
+  },
+  DATABASE_UNAVAILABLE: {
+    code: 9050,
+    messageKey: 'error.databaseUnavailable',
+    defaultMessage: 'Database connection unavailable.',
+    severity: 'CRITICAL' as const,
+    notificationStyle: 'critical' as const,
+    status: 503,
+  },
+} as const;
+
+export type ResponseCodeKey = keyof typeof RESPONSE_CODES;
+export type ErrorCodeKey = keyof typeof RESPONSE_CODES;
