@@ -9,6 +9,7 @@ import { HealthModule } from './modules/health/health.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { ProfilesModule } from './modules/profiles/profiles.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { CategoriesTagsModule } from './modules/categories-tags/categories-tags.module';
 
 import { envValidationSchema } from './common/config/env.validation';
 
@@ -32,6 +33,7 @@ import { envValidationSchema } from './common/config/env.validation';
     AuthModule,
     ProfilesModule,
     NotificationsModule,
+    CategoriesTagsModule,
   ],
   providers: [
     {
