@@ -1,4 +1,5 @@
 export * from './account.entity';
+export * from './attachment.entity';
 export * from './base.entity';
 export * from './category.entity';
 export * from './category-share.entity';
@@ -13,4 +14,6 @@ export * from './shared-fund.entity';
 export * from './shared-fund-contribution.entity';
 export * from './tag.entity';
 export * from './tag-share.entity';
+export * from './transaction.entity';
+export * from './transaction-split-source.entity';
 export * from './user.entity';

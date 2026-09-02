@@ -17,6 +17,7 @@ import { PeopleModule } from './modules/people/people.module';
 import { PlacesModule } from './modules/places/places.module';
 import { ProfilesModule } from './modules/profiles/profiles.module';
 import { SharedFundsModule } from './modules/shared-funds/shared-funds.module';
+import { TransactionsModule } from './modules/transactions/transactions.module';
 
 @Module({
   imports: [
@@ -45,6 +46,7 @@ import { SharedFundsModule } from './modules/shared-funds/shared-funds.module';
     PeopleModule,
     PlacesModule,
     CollectionsModule,
+    TransactionsModule,
   ],
   providers: [
     {

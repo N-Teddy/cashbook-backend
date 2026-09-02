@@ -7,3 +7,4 @@ export * from './notification-type.enum';
 export * from './otp-type.enum';
 export * from './place-type.enum';
 export * from './shared-fund-status.enum';
+export * from './transaction-type.enum';
