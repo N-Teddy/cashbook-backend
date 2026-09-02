@@ -9,9 +9,12 @@ import { DatabaseModule } from './database/database.module';
 import { AccountsModule } from './modules/accounts/accounts.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { CategoriesTagsModule } from './modules/categories-tags/categories-tags.module';
+import { CollectionsModule } from './modules/collections/collections.module';
 import { FundsModule } from './modules/funds/funds.module';
 import { HealthModule } from './modules/health/health.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { PeopleModule } from './modules/people/people.module';
+import { PlacesModule } from './modules/places/places.module';
 import { ProfilesModule } from './modules/profiles/profiles.module';
 import { SharedFundsModule } from './modules/shared-funds/shared-funds.module';
 
@@ -39,6 +42,9 @@ import { SharedFundsModule } from './modules/shared-funds/shared-funds.module';
     AccountsModule,
     FundsModule,
     SharedFundsModule,
+    PeopleModule,
+    PlacesModule,
+    CollectionsModule,
   ],
   providers: [
     {

@@ -1,0 +1,72 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import {
+  IsBoolean,
+  IsDate,
+  IsEnum,
+  IsOptional,
+  IsString,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
+import { CollectionStatus } from '../../../common/enums/collection-status.enum';
+
+export class CreateCollectionDto {
+  @ApiProperty({ description: 'Name of the collection/event', example: 'Summer Vacation 2026' })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  name: string;
+
+  @ApiPropertyOptional({ description: 'Description or purpose of the collection' })
+  @IsOptional()
+  @IsString()
+  description?: string;
+
+  @ApiPropertyOptional({ description: 'URL or path to collection image' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  image?: string;
+
+  @ApiPropertyOptional({ description: 'Color tag for collection', example: '#E91E63' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  color?: string;
+
+  @ApiPropertyOptional({
+    description: 'Workflow status',
+    enum: CollectionStatus,
+    default: CollectionStatus.ACTIVE,
+  })
+  @IsOptional()
+  @IsEnum(CollectionStatus)
+  status?: CollectionStatus;
+
+  @ApiPropertyOptional({
+    description: 'Set as Active Focus Collection (Focus Mode)',
+    default: false,
+  })
+  @IsOptional()
+  @IsBoolean()
+  isFocus?: boolean;
+
+  @ApiPropertyOptional({
+    description: 'Event start date (ISO string)',
+    example: '2026-06-01T00:00:00.000Z',
+  })
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  startDate?: Date;
+
+  @ApiPropertyOptional({
+    description: 'Event end date (ISO string)',
+    example: '2026-06-15T00:00:00.000Z',
+  })
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  endDate?: Date;
+}
