@@ -1,9 +1,9 @@
-import { Injectable, OnApplicationBootstrap, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { CategoryType } from '../../common/enums/category-type.enum';
 import { CategoryEntity } from '../../database/entities/category.entity';
 import { TagEntity } from '../../database/entities/tag.entity';
-import { CategoryType } from '../../common/enums/category-type.enum';
 
 @Injectable()
 export class CategoriesTagsSeederService implements OnApplicationBootstrap {

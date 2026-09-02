@@ -1,29 +1,29 @@
 import {
-  Controller,
-  Get,
-  Post,
-  Patch,
-  Delete,
   Body,
-  Param,
-  Query,
-  UseGuards,
+  Controller,
+  Delete,
+  Get,
   HttpCode,
   HttpStatus,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiHeader } from '@nestjs/swagger';
-import { CategoriesService } from './categories.service';
+import { ApiBearerAuth, ApiHeader, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ActiveProfile } from '../../common/decorators/active-profile.decorator';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { ProfileContextGuard } from '../../common/guards/profile-context.guard';
-import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { ActiveProfile } from '../../common/decorators/active-profile.decorator';
-import { UserEntity } from '../../database/entities/user.entity';
 import { CategoryEntity } from '../../database/entities/category.entity';
 import { CategoryShareEntity } from '../../database/entities/category-share.entity';
+import { UserEntity } from '../../database/entities/user.entity';
+import { CategoriesService } from './categories.service';
 import { CreateCategoryDto } from './dto/create-category.dto';
-import { UpdateCategoryDto } from './dto/update-category.dto';
 import { QueryCategoriesDto } from './dto/query-categories.dto';
 import { ShareEntityDto } from './dto/share-entity.dto';
+import { UpdateCategoryDto } from './dto/update-category.dto';
 
 @ApiTags('Categories')
 @Controller('categories')
@@ -34,7 +34,9 @@ export class CategoriesController {
   constructor(private readonly categoriesService: CategoriesService) {}
 
   @Get()
-  @ApiOperation({ summary: 'List categories accessible by active profile (system defaults + profile custom)' })
+  @ApiOperation({
+    summary: 'List categories accessible by active profile (system defaults + profile custom)',
+  })
   @ApiResponse({ status: 200, description: 'List of accessible categories.' })
   async findAll(
     @ActiveProfile() profileId: string,
@@ -76,7 +78,9 @@ export class CategoriesController {
 
   @Post(':slug/share')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Share custom category by cloning into target profile spaces (Owner only)' })
+  @ApiOperation({
+    summary: 'Share custom category by cloning into target profile spaces (Owner only)',
+  })
   @ApiResponse({ status: 200, description: 'Category cloned into target profile spaces.' })
   async share(
     @CurrentUser() user: UserEntity,

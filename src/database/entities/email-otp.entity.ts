@@ -1,9 +1,8 @@
-import { Entity, Column, Index } from 'typeorm';
-import { BaseEntity } from './base.entity';
+import { Column, Entity, Index } from 'typeorm';
 import { OtpType } from '../../common/enums/otp-type.enum';
+import { BaseEntity } from './base.entity';
 
 export { OtpType };
-
 
 @Entity('email_otps')
 @Index('IDX_otp_email_type_active', ['email', 'type', 'isUsed'])

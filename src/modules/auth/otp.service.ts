@@ -1,14 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, MoreThan } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import { randomInt } from 'crypto';
-import { EmailOtpEntity } from '../../database/entities/email-otp.entity';
-import { OtpType } from '../../common/enums/otp-type.enum';
-import { NotificationsService } from '../notifications/notifications.service';
+import { MoreThan, Repository } from 'typeorm';
 import { AppConfigService } from '../../common/config/config.service';
-import { CustomErrorException } from '../../common/exceptions/custom-error.exception';
 import { RESPONSE_CODES } from '../../common/constants/response-codes';
+import { OtpType } from '../../common/enums/otp-type.enum';
+import { CustomErrorException } from '../../common/exceptions/custom-error.exception';
+import { EmailOtpEntity } from '../../database/entities/email-otp.entity';
+import { NotificationsService } from '../notifications/notifications.service';
 
 @Injectable()
 export class OtpService {
@@ -37,10 +37,7 @@ export class OtpService {
       });
     }
 
-    await this.otpRepository.update(
-      { email: cleanEmail, type, isUsed: false },
-      { isUsed: true },
-    );
+    await this.otpRepository.update({ email: cleanEmail, type, isUsed: false }, { isUsed: true });
 
     const code = randomInt(100000, 1000000).toString();
     const codeHash = await bcrypt.hash(code, this.configService.saltRoundsOtp);
@@ -64,7 +61,6 @@ export class OtpService {
       console.error(`Failed to send OTP email to ${cleanEmail}:`, error);
     }
   }
-
 
   async verifyOtp(email: string, code: string, type: OtpType): Promise<boolean> {
     const cleanEmail = email.toLowerCase().trim();

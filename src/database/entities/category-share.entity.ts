@@ -1,13 +1,13 @@
 import {
-  Entity,
   Column,
-  PrimaryGeneratedColumn,
-  ManyToOne,
-  JoinColumn,
-  Unique,
-  Index,
   CreateDateColumn,
+  Entity,
+  Index,
+  JoinColumn,
+  ManyToOne,
+  PrimaryGeneratedColumn,
   BaseEntity as TypeOrmBaseEntity,
+  Unique,
 } from 'typeorm';
 import { CategoryEntity } from './category.entity';
 import { ProfileEntity } from './profile.entity';
@@ -34,6 +34,10 @@ export class CategoryShareEntity extends TypeOrmBaseEntity {
   @JoinColumn({ name: 'target_profile_id' })
   targetProfile: ProfileEntity;
 
-  @CreateDateColumn({ name: 'created_at', type: 'timestamp with time zone', default: () => 'CURRENT_TIMESTAMP' })
+  @CreateDateColumn({
+    name: 'created_at',
+    type: 'timestamp with time zone',
+    default: () => 'CURRENT_TIMESTAMP',
+  })
   createdAt: Date;
 }

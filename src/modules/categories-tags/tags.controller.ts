@@ -1,29 +1,29 @@
 import {
-  Controller,
-  Get,
-  Post,
-  Patch,
-  Delete,
   Body,
-  Param,
-  Query,
-  UseGuards,
+  Controller,
+  Delete,
+  Get,
   HttpCode,
   HttpStatus,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiHeader } from '@nestjs/swagger';
-import { TagsService } from './tags.service';
+import { ApiBearerAuth, ApiHeader, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ActiveProfile } from '../../common/decorators/active-profile.decorator';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { ProfileContextGuard } from '../../common/guards/profile-context.guard';
-import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { ActiveProfile } from '../../common/decorators/active-profile.decorator';
-import { UserEntity } from '../../database/entities/user.entity';
 import { TagEntity } from '../../database/entities/tag.entity';
 import { TagShareEntity } from '../../database/entities/tag-share.entity';
+import { UserEntity } from '../../database/entities/user.entity';
 import { CreateTagDto } from './dto/create-tag.dto';
-import { UpdateTagDto } from './dto/update-tag.dto';
 import { QueryTagsDto } from './dto/query-tags.dto';
 import { ShareEntityDto } from './dto/share-entity.dto';
+import { UpdateTagDto } from './dto/update-tag.dto';
+import { TagsService } from './tags.service';
 
 @ApiTags('Tags')
 @Controller('tags')
@@ -34,7 +34,9 @@ export class TagsController {
   constructor(private readonly tagsService: TagsService) {}
 
   @Get()
-  @ApiOperation({ summary: 'List tags accessible by active profile (system defaults + profile custom)' })
+  @ApiOperation({
+    summary: 'List tags accessible by active profile (system defaults + profile custom)',
+  })
   @ApiResponse({ status: 200, description: 'List of accessible tags.' })
   async findAll(
     @ActiveProfile() profileId: string,
@@ -56,10 +58,7 @@ export class TagsController {
   @Post()
   @ApiOperation({ summary: 'Create a new custom tag under active profile' })
   @ApiResponse({ status: 201, description: 'Tag created successfully.' })
-  async create(
-    @ActiveProfile() profileId: string,
-    @Body() dto: CreateTagDto,
-  ): Promise<TagEntity> {
+  async create(@ActiveProfile() profileId: string, @Body() dto: CreateTagDto): Promise<TagEntity> {
     return this.tagsService.create(profileId, dto);
   }
 

@@ -3,7 +3,11 @@ import { IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
 import { CategoryType } from '../../../common/enums/category-type.enum';
 
 export class UpdateCategoryDto {
-  @ApiProperty({ example: 'Photography Gear', required: false, description: 'Updated category display name' })
+  @ApiProperty({
+    example: 'Photography Gear',
+    required: false,
+    description: 'Updated category display name',
+  })
   @IsString()
   @IsOptional()
   @MaxLength(100)

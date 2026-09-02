@@ -1,15 +1,15 @@
 import {
-  ExceptionFilter,
-  Catch,
   ArgumentsHost,
+  Catch,
+  ExceptionFilter,
   HttpException,
   HttpStatus,
   Logger,
 } from '@nestjs/common';
 import { ThrottlerException } from '@nestjs/throttler';
-import { Response, Request } from 'express';
+import { Request, Response } from 'express';
+import { ErrorDefinition, RESPONSE_CODES } from '../constants/response-codes';
 import { CustomErrorException } from '../exceptions/custom-error.exception';
-import { RESPONSE_CODES, ErrorDefinition } from '../constants/response-codes';
 import { ErrorResponse } from '../interfaces/response.interface';
 
 interface ExceptionResponseBody {
@@ -30,8 +30,8 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let errorDef: ErrorDefinition = RESPONSE_CODES.UNKNOWN_EXCEPTION;
     let details: any = null;
-    let hint: string | undefined = undefined;
-    let retryAfter: number | undefined = undefined;
+    let hint: string | undefined;
+    let retryAfter: number | undefined;
 
     if (exception instanceof ThrottlerException) {
       status = HttpStatus.TOO_MANY_REQUESTS;
@@ -142,9 +142,15 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     if (!body || typeof body !== 'object') return body;
     const sanitized = { ...body };
     const sensitiveKeys = [
-      'password', 'currentPassword', 'newPassword',
-      'pin', 'oldPin', 'newPin',
-      'code', 'refreshToken', 'idToken',
+      'password',
+      'currentPassword',
+      'newPassword',
+      'pin',
+      'oldPin',
+      'newPin',
+      'code',
+      'refreshToken',
+      'idToken',
     ];
     for (const key of sensitiveKeys) {
       if (key in sanitized) sanitized[key] = '[REDACTED]';

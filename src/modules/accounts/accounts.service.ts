@@ -1,0 +1,208 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { IsNull, Repository } from 'typeorm';
+import { DEFAULT_SYNC_STATUS } from '../../common/constants/sync-status.constants';
+import { AccountEntity } from '../../database/entities/account.entity';
+import { ProfileEntity } from '../../database/entities/profile.entity';
+import { CreateAccountDto } from './dto/create-account.dto';
+import { QueryAccountsDto } from './dto/query-accounts.dto';
+import { UpdateAccountDto } from './dto/update-account.dto';
+
+@Injectable()
+export class AccountsService {
+  constructor(
+    @InjectRepository(AccountEntity)
+    private readonly accountRepository: Repository<AccountEntity>,
+    @InjectRepository(ProfileEntity)
+    private readonly profileRepository: Repository<ProfileEntity>,
+  ) {}
+
+  /**
+   * Retrieves accounts for the active profile with optional filtering.
+   */
+  async findAll(profileId: string, query: QueryAccountsDto): Promise<AccountEntity[]> {
+    const qb = this.accountRepository
+      .createQueryBuilder('account')
+      .where('account.profile_id = :profileId', { profileId });
+
+    if (!query.includeArchived) {
+      qb.andWhere('account.archived_at IS NULL');
+    }
+
+    if (query.type) {
+      qb.andWhere('account.type = :type', { type: query.type });
+    }
+
+    qb.orderBy('account.is_default', 'DESC').addOrderBy('account.name', 'ASC');
+
+    return qb.getMany();
+  }
+
+  /**
+   * Finds a specific account by ID and verifies profile ownership.
+   */
+  async findOne(profileId: string, id: string): Promise<AccountEntity> {
+    const account = await this.accountRepository.findOne({
+      where: { id, profileId },
+    });
+
+    if (!account) {
+      throw new NotFoundException(`Account with ID '${id}' not found`);
+    }
+
+    return account;
+  }
+
+  /**
+   * Creates a new physical account under the active profile space.
+   * Business Rules:
+   * 1. Currency must match the active profile's base currency.
+   * 2. If it's the first account for the profile, it automatically becomes default.
+   * 3. Auto-swaps existing default account if isDefault is specified as true.
+   */
+  async create(profileId: string, dto: CreateAccountDto): Promise<AccountEntity> {
+    const profile = await this.profileRepository.findOne({
+      where: { id: profileId },
+      select: { id: true, currency: true },
+    });
+    if (!profile) {
+      throw new NotFoundException(`Profile with ID '${profileId}' not found`);
+    }
+
+    // 1. Currency Lock Enforcement
+    if (profile.currency !== dto.currency) {
+      throw new BadRequestException(
+        `Account currency '${dto.currency}' must match profile base currency '${profile.currency}'`,
+      );
+    }
+
+    const existingCount = await this.accountRepository.count({
+      where: { profileId, archivedAt: IsNull() },
+    });
+
+    const isFirstAccount = existingCount === 0;
+    const isDefault = isFirstAccount ? true : (dto.isDefault ?? false);
+
+    // 2. Default Auto-Swap Logic
+    if (isDefault && !isFirstAccount) {
+      await this.accountRepository.update({ profileId, isDefault: true }, { isDefault: false });
+    }
+
+    const account = this.accountRepository.create({
+      profileId,
+      name: dto.name,
+      type: dto.type,
+      currency: dto.currency,
+      accountNumber: dto.accountNumber ?? null,
+      institutionName: dto.institutionName ?? null,
+      isDefault,
+      icon: dto.icon ?? null,
+      color: dto.color ?? null,
+      notes: dto.notes ?? null,
+      syncStatus: DEFAULT_SYNC_STATUS,
+    });
+
+    const savedAccount = await this.accountRepository.save(account);
+
+    // Initial balance creation can be linked to opening_balance category here when transaction module is wired
+    return savedAccount;
+  }
+
+  /**
+   * Updates account details.
+   * Business Rules:
+   * 1. Currency is locked and immutable.
+   * 2. Auto-swaps default account if isDefault is updated to true.
+   */
+  async update(profileId: string, id: string, dto: UpdateAccountDto): Promise<AccountEntity> {
+    const account = await this.findOne(profileId, id);
+
+    if (dto.isDefault && !account.isDefault) {
+      await this.accountRepository.update({ profileId, isDefault: true }, { isDefault: false });
+      account.isDefault = true;
+    } else if (dto.isDefault === false && account.isDefault) {
+      throw new BadRequestException(
+        'Cannot unset default account directly. Set another account as default first.',
+      );
+    }
+
+    if (dto.name !== undefined) account.name = dto.name;
+    if (dto.type !== undefined) account.type = dto.type;
+    if (dto.accountNumber !== undefined) account.accountNumber = dto.accountNumber;
+    if (dto.institutionName !== undefined) account.institutionName = dto.institutionName;
+    if (dto.icon !== undefined) account.icon = dto.icon;
+    if (dto.color !== undefined) account.color = dto.color;
+    if (dto.notes !== undefined) account.notes = dto.notes;
+
+    return this.accountRepository.save(account);
+  }
+
+  /**
+   * Sets an account as the default account for the active profile space.
+   */
+  async setDefault(profileId: string, id: string): Promise<AccountEntity> {
+    const account = await this.findOne(profileId, id);
+
+    if (account.archivedAt) {
+      throw new BadRequestException('Archived accounts cannot be set as default.');
+    }
+
+    if (!account.isDefault) {
+      await this.accountRepository.update({ profileId, isDefault: true }, { isDefault: false });
+      account.isDefault = true;
+      await this.accountRepository.save(account);
+    }
+
+    return account;
+  }
+
+  /**
+   * Archives an account. Default account cannot be archived.
+   * Business Rules:
+   * 1. Default account cannot be archived.
+   * 2. Zero-balance constraint: Account balance must be 0 before archiving.
+   */
+  async archive(profileId: string, id: string): Promise<AccountEntity> {
+    const account = await this.findOne(profileId, id);
+
+    if (account.isDefault) {
+      throw new BadRequestException(
+        'Default account cannot be archived. Please set another default account first.',
+      );
+    }
+
+    // TODO: Enforce zero-balance constraint once ledger engine is integrated.
+    account.archivedAt = new Date();
+    return this.accountRepository.save(account);
+  }
+
+  /**
+   * Unarchives an account.
+   */
+  async unarchive(profileId: string, id: string): Promise<AccountEntity> {
+    const account = await this.findOne(profileId, id);
+
+    account.archivedAt = null;
+    return this.accountRepository.save(account);
+  }
+
+  /**
+   * Soft deletes an account.
+   * Business Rules:
+   * 1. Default account cannot be deleted.
+   * 2. Zero-balance constraint: Account balance must be 0 before deleting.
+   */
+  async delete(profileId: string, id: string): Promise<{ message: string }> {
+    const account = await this.findOne(profileId, id);
+
+    if (account.isDefault) {
+      throw new BadRequestException(
+        'Default account cannot be deleted. Please set another default account first.',
+      );
+    }
+
+    // TODO: Enforce zero-balance constraint once ledger engine is integrated.
+    await this.accountRepository.softDelete(id);
+    return { message: 'Account deleted successfully' };
+  }
+}

@@ -9,7 +9,11 @@ export class CreateCategoryDto {
   @MaxLength(100)
   name: string;
 
-  @ApiProperty({ enum: CategoryType, example: CategoryType.OPTIONAL, description: 'Category domain type (fixed or optional)' })
+  @ApiProperty({
+    enum: CategoryType,
+    example: CategoryType.OPTIONAL,
+    description: 'Category domain type (fixed or optional)',
+  })
   @IsEnum(CategoryType)
   type: CategoryType;
 

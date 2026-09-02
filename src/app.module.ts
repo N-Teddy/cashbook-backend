@@ -1,17 +1,19 @@
 import { Module } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
-import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { AppConfigModule } from './common/config/config.module';
+import { envValidationSchema } from './common/config/env.validation';
 import { AppLoggerModule } from './common/logger/logger.module';
 import { DatabaseModule } from './database/database.module';
-import { AppConfigModule } from './common/config/config.module';
-import { HealthModule } from './modules/health/health.module';
+import { AccountsModule } from './modules/accounts/accounts.module';
 import { AuthModule } from './modules/auth/auth.module';
-import { ProfilesModule } from './modules/profiles/profiles.module';
-import { NotificationsModule } from './modules/notifications/notifications.module';
 import { CategoriesTagsModule } from './modules/categories-tags/categories-tags.module';
-
-import { envValidationSchema } from './common/config/env.validation';
+import { FundsModule } from './modules/funds/funds.module';
+import { HealthModule } from './modules/health/health.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
+import { ProfilesModule } from './modules/profiles/profiles.module';
+import { SharedFundsModule } from './modules/shared-funds/shared-funds.module';
 
 @Module({
   imports: [
@@ -34,6 +36,9 @@ import { envValidationSchema } from './common/config/env.validation';
     ProfilesModule,
     NotificationsModule,
     CategoriesTagsModule,
+    AccountsModule,
+    FundsModule,
+    SharedFundsModule,
   ],
   providers: [
     {
@@ -43,4 +48,3 @@ import { envValidationSchema } from './common/config/env.validation';
   ],
 })
 export class AppModule {}
-

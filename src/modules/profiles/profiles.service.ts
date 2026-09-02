@@ -1,16 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
 import * as bcrypt from 'bcrypt';
+import { Repository } from 'typeorm';
+import { AppConfigService } from '../../common/config/config.service';
+import { RESPONSE_CODES } from '../../common/constants/response-codes';
+import { CustomErrorException } from '../../common/exceptions/custom-error.exception';
 import { ProfileEntity } from '../../database/entities/profile.entity';
 import { UserEntity } from '../../database/entities/user.entity';
-import { CustomErrorException } from '../../common/exceptions/custom-error.exception';
-import { RESPONSE_CODES } from '../../common/constants/response-codes';
-import { AppConfigService } from '../../common/config/config.service';
+import { ChangePinDto } from './dto/change-pin.dto';
 import { CreateProfileDto } from './dto/create-profile.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { VerifyPinDto } from './dto/verify-pin.dto';
-import { ChangePinDto } from './dto/change-pin.dto';
 
 @Injectable()
 export class ProfilesService {
@@ -34,11 +34,10 @@ export class ProfilesService {
       await this.profileRepository.update({ userId }, { isDefault: false });
     }
 
-    let pinHash: string | undefined = undefined;
+    let pinHash: string | undefined;
     if (dto.pin && dto.isLockEnabled) {
       pinHash = await bcrypt.hash(dto.pin, this.configService.saltRoundsPin);
     }
-
 
     const profile = this.profileRepository.create({
       userId,
@@ -55,7 +54,6 @@ export class ProfilesService {
     const savedProfile = await this.profileRepository.save(profile);
 
     await this.userRepository.update({ id: userId }, { profileCompleted: true });
-
 
     return savedProfile;
   }

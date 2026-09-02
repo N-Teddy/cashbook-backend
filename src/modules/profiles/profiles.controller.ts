@@ -1,25 +1,25 @@
 import {
-  Controller,
-  Get,
-  Post,
-  Patch,
-  Delete,
   Body,
-  Param,
-  UseGuards,
+  Controller,
+  Delete,
+  Get,
   HttpCode,
   HttpStatus,
+  Param,
+  Patch,
+  Post,
+  UseGuards,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
-import { ProfilesService } from './profiles.service';
+import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
-import { UserEntity } from '../../database/entities/user.entity';
 import { ProfileEntity } from '../../database/entities/profile.entity';
+import { UserEntity } from '../../database/entities/user.entity';
+import { ChangePinDto } from './dto/change-pin.dto';
 import { CreateProfileDto } from './dto/create-profile.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { VerifyPinDto } from './dto/verify-pin.dto';
-import { ChangePinDto } from './dto/change-pin.dto';
+import { ProfilesService } from './profiles.service';
 
 @ApiTags('Profiles Management')
 @Controller('profiles')

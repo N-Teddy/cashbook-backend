@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
-import { LoggerModule as PinoLoggerModule } from 'nestjs-pino';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { LoggerModule as PinoLoggerModule } from 'nestjs-pino';
 
 @Module({
   imports: [
@@ -41,10 +41,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
               interval: 5, // flush every 5 seconds
               labels: {
                 app: 'cashbook-backend',
-                environment: configService.get<string>(
-                  'NODE_ENV',
-                  'development',
-                ),
+                environment: configService.get<string>('NODE_ENV', 'development'),
               },
             },
           });
@@ -68,10 +65,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
               crypto.randomUUID(),
             customProps: (req) => ({
               service: 'cashbook-backend',
-              environment: configService.get<string>(
-                'NODE_ENV',
-                'development',
-              ),
+              environment: configService.get<string>('NODE_ENV', 'development'),
               reqId:
                 (req.headers['x-request-id'] as string) ||
                 (req.headers['x-correlation-id'] as string),
@@ -95,4 +89,4 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
   ],
   exports: [PinoLoggerModule],
 })
-export class AppLoggerModule { }
+export class AppLoggerModule {}

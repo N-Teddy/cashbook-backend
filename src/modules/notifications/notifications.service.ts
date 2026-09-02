@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
-import * as nodemailer from 'nodemailer';
-import * as handlebars from 'handlebars';
 import * as fs from 'fs';
+import * as handlebars from 'handlebars';
+import * as nodemailer from 'nodemailer';
 import * as path from 'path';
 import { AppConfigService } from '../../common/config/config.service';
 import { OtpType } from '../../common/enums/otp-type.enum';
@@ -38,7 +38,14 @@ export class NotificationsService {
       source = fs.readFileSync(templatePath, 'utf8');
     } catch (err) {
       // Fallback path check if executed from dist or src
-      const altPath = path.join(process.cwd(), 'src', 'modules', 'notifications', 'templates', `${templateName}.hbs`);
+      const altPath = path.join(
+        process.cwd(),
+        'src',
+        'modules',
+        'notifications',
+        'templates',
+        `${templateName}.hbs`,
+      );
       source = fs.readFileSync(altPath, 'utf8');
     }
 
@@ -61,7 +68,8 @@ export class NotificationsService {
     } else if (type === OtpType.ACCOUNT_LINKING) {
       subject = 'Cashbook Account Linking Verification';
       title = 'Link Your Password Credentials';
-      actionText = 'Use the verification code below to confirm linking your email/password credentials:';
+      actionText =
+        'Use the verification code below to confirm linking your email/password credentials:';
       templateName = 'account-linking';
     }
 
@@ -80,9 +88,14 @@ export class NotificationsService {
         html: htmlContent,
       });
 
-      this.logger.log(`[NOTIFICATIONS] Sent ${templateName} OTP email to ${to} via SMTP ${this.configService.smtpHost}:${this.configService.smtpPort}`);
+      this.logger.log(
+        `[NOTIFICATIONS] Sent ${templateName} OTP email to ${to} via SMTP ${this.configService.smtpHost}:${this.configService.smtpPort}`,
+      );
     } catch (error: any) {
-      this.logger.error(`[NOTIFICATIONS] Failed to send email to ${to}: ${error.message}`, error.stack);
+      this.logger.error(
+        `[NOTIFICATIONS] Failed to send email to ${to}: ${error.message}`,
+        error.stack,
+      );
       throw error;
     }
   }

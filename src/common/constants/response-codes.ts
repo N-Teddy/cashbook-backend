@@ -193,7 +193,8 @@ export const RESPONSE_CODES = {
   OAUTH_ACCOUNT_PASSWORD_MISSING: {
     code: 2056,
     messageKey: 'error.oauthAccountPasswordMissing',
-    defaultMessage: 'This account was created via Google Sign-In. Please sign in with Google or perform account linking.',
+    defaultMessage:
+      'This account was created via Google Sign-In. Please sign in with Google or perform account linking.',
     severity: 'WARNING' as const,
     notificationStyle: 'warning' as const,
     status: 400,
@@ -201,12 +202,12 @@ export const RESPONSE_CODES = {
   CANNOT_CHANGE_OAUTH_PASSWORD: {
     code: 2057,
     messageKey: 'error.cannotChangeOauthPassword',
-    defaultMessage: 'Password cannot be changed because this account was created via Google Sign-In. Use Account Linking to set a password.',
+    defaultMessage:
+      'Password cannot be changed because this account was created via Google Sign-In. Use Account Linking to set a password.',
     severity: 'WARNING' as const,
     notificationStyle: 'warning' as const,
     status: 400,
   },
-
 
   // Profiles Domain Codes (3000 - 3099)
   PROFILE_CREATED: {
@@ -268,6 +269,117 @@ export const RESPONSE_CODES = {
     severity: 'WARNING' as const,
     notificationStyle: 'warning' as const,
     status: 409,
+  },
+
+  // Accounts Domain Codes (5000 - 5099)
+  ACCOUNT_NOT_FOUND: {
+    code: 5050,
+    messageKey: 'error.accountNotFound',
+    defaultMessage: 'Account not found.',
+    severity: 'ERROR' as const,
+    notificationStyle: 'error' as const,
+    status: 404,
+  },
+  ACCOUNT_CURRENCY_MISMATCH: {
+    code: 5051,
+    messageKey: 'error.accountCurrencyMismatch',
+    defaultMessage: 'Account currency must match profile base currency.',
+    severity: 'WARNING' as const,
+    notificationStyle: 'warning' as const,
+    status: 400,
+  },
+  ACCOUNT_DEFAULT_CANNOT_DELETE: {
+    code: 5052,
+    messageKey: 'error.accountDefaultCannotDelete',
+    defaultMessage: 'Default account cannot be deleted or archived directly. Switch default first.',
+    severity: 'WARNING' as const,
+    notificationStyle: 'warning' as const,
+    status: 400,
+  },
+  ACCOUNT_NON_ZERO_BALANCE_DELETE: {
+    code: 5053,
+    messageKey: 'error.accountNonZeroBalanceDelete',
+    defaultMessage: 'Cannot delete an account with non-zero balance.',
+    severity: 'WARNING' as const,
+    notificationStyle: 'warning' as const,
+    status: 400,
+  },
+
+  // Logical Funds Domain Codes (6000 - 6099)
+  FUND_NOT_FOUND: {
+    code: 6050,
+    messageKey: 'error.fundNotFound',
+    defaultMessage: 'Logical fund not found.',
+    severity: 'ERROR' as const,
+    notificationStyle: 'error' as const,
+    status: 404,
+  },
+  FUND_DEFAULT_CANNOT_DELETE: {
+    code: 6051,
+    messageKey: 'error.fundDefaultCannotDelete',
+    defaultMessage: 'Default fund cannot be archived or deleted directly.',
+    severity: 'WARNING' as const,
+    notificationStyle: 'warning' as const,
+    status: 400,
+  },
+  FUND_NON_ZERO_BALANCE_ARCHIVE: {
+    code: 6052,
+    messageKey: 'error.fundNonZeroBalanceArchive',
+    defaultMessage: 'Logical fund must have zero balance to be archived.',
+    severity: 'WARNING' as const,
+    notificationStyle: 'warning' as const,
+    status: 400,
+  },
+  FUND_INSUFFICIENT_BALANCE: {
+    code: 6053,
+    messageKey: 'error.fundInsufficientBalance',
+    defaultMessage: 'Insufficient balance in source logical fund for transfer.',
+    severity: 'WARNING' as const,
+    notificationStyle: 'warning' as const,
+    status: 400,
+  },
+
+  // Shared Funds Domain Codes (7000 - 7099)
+  SHARED_FUND_NOT_FOUND: {
+    code: 7050,
+    messageKey: 'error.sharedFundNotFound',
+    defaultMessage: 'Shared fund not found.',
+    severity: 'ERROR' as const,
+    notificationStyle: 'error' as const,
+    status: 404,
+  },
+  SHARED_FUND_IMMUTABLE_REFUNDABLE: {
+    code: 7051,
+    messageKey: 'error.sharedFundImmutableRefundable',
+    defaultMessage: 'is_refundable property is locked upon creation and cannot be changed.',
+    severity: 'WARNING' as const,
+    notificationStyle: 'warning' as const,
+    status: 400,
+  },
+  SHARED_FUND_NON_ZERO_CLOSURE: {
+    code: 7052,
+    messageKey: 'error.sharedFundNonZeroClosure',
+    defaultMessage: 'Shared fund balance must be zero before closing.',
+    severity: 'WARNING' as const,
+    notificationStyle: 'warning' as const,
+    status: 400,
+  },
+  SHARED_FUND_CLOSED_OR_CANCELLED: {
+    code: 7053,
+    messageKey: 'error.sharedFundClosedOrCancelled',
+    defaultMessage:
+      'Shared fund is closed or cancelled and cannot accept new contributions or withdrawals.',
+    severity: 'WARNING' as const,
+    notificationStyle: 'warning' as const,
+    status: 400,
+  },
+  SHARED_FUND_TEMP_CONTRIBUTOR_NOT_FOUND: {
+    code: 7054,
+    messageKey: 'error.sharedFundTempContributorNotFound',
+    defaultMessage: 'Temporary contributor not found.',
+    severity: 'ERROR' as const,
+    notificationStyle: 'error' as const,
+    status: 404,
   },
 
   // Health & Database Codes (9000 - 9099)

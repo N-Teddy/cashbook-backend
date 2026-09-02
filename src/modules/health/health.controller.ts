@@ -1,8 +1,8 @@
 import { Controller, Get } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { DataSource } from 'typeorm';
-import { Public } from '../../common/decorators/public.decorator';
 import { AppConfigService } from '../../common/config/config.service';
+import { Public } from '../../common/decorators/public.decorator';
 
 @ApiTags('Health')
 @Public()
@@ -26,6 +26,4 @@ export class HealthController {
       version: '1.0.0',
     };
   }
-
-
 }

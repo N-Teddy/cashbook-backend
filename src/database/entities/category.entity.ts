@@ -1,17 +1,17 @@
 import {
-  Entity,
   Column,
-  PrimaryColumn,
-  ManyToOne,
-  JoinColumn,
-  Index,
   CreateDateColumn,
-  UpdateDateColumn,
   DeleteDateColumn,
+  Entity,
+  Index,
+  JoinColumn,
+  ManyToOne,
+  PrimaryColumn,
   BaseEntity as TypeOrmBaseEntity,
+  UpdateDateColumn,
 } from 'typeorm';
-import { ProfileEntity } from './profile.entity';
 import { CategoryType } from '../../common/enums/category-type.enum';
+import { ProfileEntity } from './profile.entity';
 
 @Entity('categories')
 export class CategoryEntity extends TypeOrmBaseEntity {
@@ -41,10 +41,18 @@ export class CategoryEntity extends TypeOrmBaseEntity {
   @Column({ name: 'sync_status', type: 'varchar', length: 30, default: 'synced' })
   syncStatus: string;
 
-  @CreateDateColumn({ name: 'created_at', type: 'timestamp with time zone', default: () => 'CURRENT_TIMESTAMP' })
+  @CreateDateColumn({
+    name: 'created_at',
+    type: 'timestamp with time zone',
+    default: () => 'CURRENT_TIMESTAMP',
+  })
   createdAt: Date;
 
-  @UpdateDateColumn({ name: 'updated_at', type: 'timestamp with time zone', default: () => 'CURRENT_TIMESTAMP' })
+  @UpdateDateColumn({
+    name: 'updated_at',
+    type: 'timestamp with time zone',
+    default: () => 'CURRENT_TIMESTAMP',
+  })
   updatedAt: Date;
 
   @Column({ name: 'archived_at', type: 'timestamp with time zone', nullable: true })

@@ -1,13 +1,9 @@
-import {
-  CanActivate,
-  ExecutionContext,
-  Injectable,
-} from '@nestjs/common';
+import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { ProfileEntity } from '../../database/entities/profile.entity';
 import { UserEntity } from '../../database/entities/user.entity';
-import { CustomErrorException } from '../exceptions/custom-error.exception';
 import { RESPONSE_CODES } from '../constants/response-codes';
+import { CustomErrorException } from '../exceptions/custom-error.exception';
 
 @Injectable()
 export class ProfileContextGuard implements CanActivate {
@@ -21,8 +17,7 @@ export class ProfileContextGuard implements CanActivate {
       throw new CustomErrorException(RESPONSE_CODES.UNAUTHORIZED);
     }
 
-    const headerVal =
-      request.headers['x-profile-id'] || request.headers['X-Profile-ID'];
+    const headerVal = request.headers['x-profile-id'] || request.headers['X-Profile-ID'];
     const profileId = Array.isArray(headerVal) ? headerVal[0] : headerVal;
 
     if (!profileId) {

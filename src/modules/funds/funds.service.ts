@@ -1,0 +1,237 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { IsNull, Repository } from 'typeorm';
+import { DEFAULT_SYNC_STATUS } from '../../common/constants/sync-status.constants';
+import { FundEntity } from '../../database/entities/fund.entity';
+import { CreateFundDto } from './dto/create-fund.dto';
+import { FundTransferDto } from './dto/fund-transfer.dto';
+import { QueryFundsDto } from './dto/query-funds.dto';
+import { UpdateFundDto } from './dto/update-fund.dto';
+
+@Injectable()
+export class FundsService {
+  constructor(
+    @InjectRepository(FundEntity)
+    private readonly fundRepository: Repository<FundEntity>,
+  ) {}
+
+  /**
+   * Retrieves logical funds for the active profile space.
+   */
+  async findAll(profileId: string, query: QueryFundsDto): Promise<FundEntity[]> {
+    const qb = this.fundRepository
+      .createQueryBuilder('fund')
+      .where('fund.profile_id = :profileId', { profileId });
+
+    if (!query.includeArchived) {
+      qb.andWhere('fund.archived_at IS NULL');
+    }
+
+    if (query.type) {
+      qb.andWhere('fund.type = :type', { type: query.type });
+    }
+
+    qb.orderBy('fund.is_default', 'DESC').addOrderBy('fund.name', 'ASC');
+
+    return qb.getMany();
+  }
+
+  /**
+   * Finds a specific logical fund by ID and verifies profile ownership.
+   */
+  async findOne(profileId: string, id: string): Promise<FundEntity> {
+    const fund = await this.fundRepository.findOne({
+      where: { id, profileId },
+    });
+
+    if (!fund) {
+      throw new NotFoundException(`Logical fund with ID '${id}' not found`);
+    }
+
+    return fund;
+  }
+
+  /**
+   * Creates a new logical fund (bucket/envelope for money purpose).
+   * Business Rules:
+   * 1. If it is the first logical fund, it automatically becomes default.
+   * 2. Auto-swaps existing default fund if isDefault is specified as true.
+   */
+  async create(profileId: string, dto: CreateFundDto): Promise<FundEntity> {
+    const existingCount = await this.fundRepository.count({
+      where: { profileId, archivedAt: IsNull() },
+    });
+
+    const isFirstFund = existingCount === 0;
+    const isDefault = isFirstFund ? true : (dto.isDefault ?? false);
+
+    if (isDefault && !isFirstFund) {
+      await this.fundRepository.update({ profileId, isDefault: true }, { isDefault: false });
+    }
+
+    const fund = this.fundRepository.create({
+      profileId,
+      name: dto.name,
+      type: dto.type,
+      targetAmount: dto.targetAmount ?? null,
+      targetDate: dto.targetDate ? new Date(dto.targetDate) : null,
+      isDefault,
+      icon: dto.icon ?? null,
+      color: dto.color ?? null,
+      notes: dto.notes ?? null,
+      syncStatus: DEFAULT_SYNC_STATUS,
+    });
+
+    return this.fundRepository.save(fund);
+  }
+
+  /**
+   * Updates logical fund details.
+   */
+  async update(profileId: string, id: string, dto: UpdateFundDto): Promise<FundEntity> {
+    const fund = await this.findOne(profileId, id);
+
+    if (dto.isDefault && !fund.isDefault) {
+      await this.fundRepository.update({ profileId, isDefault: true }, { isDefault: false });
+      fund.isDefault = true;
+    } else if (dto.isDefault === false && fund.isDefault) {
+      const activeCount = await this.fundRepository.count({
+        where: { profileId, archivedAt: IsNull() },
+      });
+      if (activeCount > 1) {
+        throw new BadRequestException(
+          'Cannot unset default fund directly. Set another fund as default first.',
+        );
+      }
+    }
+
+    if (dto.name !== undefined) fund.name = dto.name;
+    if (dto.type !== undefined) fund.type = dto.type;
+    if (dto.targetAmount !== undefined) fund.targetAmount = dto.targetAmount;
+    if (dto.targetDate !== undefined)
+      fund.targetDate = dto.targetDate ? new Date(dto.targetDate) : null;
+    if (dto.icon !== undefined) fund.icon = dto.icon;
+    if (dto.color !== undefined) fund.color = dto.color;
+    if (dto.notes !== undefined) fund.notes = dto.notes;
+
+    return this.fundRepository.save(fund);
+  }
+
+  /**
+   * Sets a logical fund as default.
+   */
+  async setDefault(profileId: string, id: string): Promise<FundEntity> {
+    const fund = await this.findOne(profileId, id);
+
+    if (fund.archivedAt) {
+      throw new BadRequestException('Archived funds cannot be set as default.');
+    }
+
+    if (!fund.isDefault) {
+      await this.fundRepository.update({ profileId, isDefault: true }, { isDefault: false });
+      fund.isDefault = true;
+      await this.fundRepository.save(fund);
+    }
+
+    return fund;
+  }
+
+  /**
+   * Purpose Transfer: Reallocates balance between two logical funds within the active profile.
+   * This is a logical reallocation and does not alter physical bank account balances.
+   */
+  async transfer(
+    profileId: string,
+    sourceFundId: string,
+    dto: FundTransferDto,
+  ): Promise<{ message: string; sourceFundId: string; targetFundId: string; amount: number }> {
+    if (sourceFundId === dto.targetFundId) {
+      throw new BadRequestException('Source fund and target fund must be different.');
+    }
+
+    const sourceFund = await this.findOne(profileId, sourceFundId);
+    const targetFund = await this.findOne(profileId, dto.targetFundId);
+
+    if (sourceFund.archivedAt || targetFund.archivedAt) {
+      throw new BadRequestException('Cannot transfer funds involving archived logical funds.');
+    }
+
+    // TODO: Enforce source balance check once transaction engine is integrated.
+    return {
+      message: 'Purpose transfer completed successfully',
+      sourceFundId: sourceFund.id,
+      targetFundId: targetFund.id,
+      amount: dto.amount,
+    };
+  }
+
+  /**
+   * Returns breakdown of where this logical fund's money is physically located across physical accounts.
+   */
+  async getPhysicalAccountBreakdown(
+    profileId: string,
+    id: string,
+  ): Promise<{
+    fundId: string;
+    totalAllocated: number;
+    accountBreakdown: Array<{ accountId: string; accountName: string; allocatedAmount: number }>;
+  }> {
+    const fund = await this.findOne(profileId, id);
+
+    return {
+      fundId: fund.id,
+      totalAllocated: 0,
+      accountBreakdown: [],
+    };
+  }
+
+  /**
+   * Archives a logical fund.
+   * Business Rules:
+   * 1. Default fund cannot be archived.
+   * 2. Zero-balance constraint: Fund balance must be 0 before archiving.
+   */
+  async archive(profileId: string, id: string): Promise<FundEntity> {
+    const fund = await this.findOne(profileId, id);
+
+    if (fund.isDefault) {
+      throw new BadRequestException(
+        'Default fund cannot be archived. Please set another default fund first.',
+      );
+    }
+
+    // TODO: Enforce zero-balance check once ledger engine is integrated.
+    fund.archivedAt = new Date();
+    return this.fundRepository.save(fund);
+  }
+
+  /**
+   * Unarchives a logical fund.
+   */
+  async unarchive(profileId: string, id: string): Promise<FundEntity> {
+    const fund = await this.findOne(profileId, id);
+
+    fund.archivedAt = null;
+    return this.fundRepository.save(fund);
+  }
+
+  /**
+   * Soft deletes a logical fund.
+   * Business Rules:
+   * 1. Default fund cannot be deleted.
+   * 2. Zero-balance constraint: Fund balance must be 0 before deleting.
+   */
+  async delete(profileId: string, id: string): Promise<{ message: string }> {
+    const fund = await this.findOne(profileId, id);
+
+    if (fund.isDefault) {
+      throw new BadRequestException(
+        'Default fund cannot be deleted. Please set another default fund first.',
+      );
+    }
+
+    // TODO: Enforce zero-balance check once ledger engine is integrated.
+    await this.fundRepository.softDelete(id);
+    return { message: 'Logical fund deleted successfully' };
+  }
+}

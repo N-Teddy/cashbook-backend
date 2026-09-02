@@ -1,21 +1,9 @@
-import {
-  Injectable,
-  NestInterceptor,
-  ExecutionContext,
-  CallHandler,
-} from '@nestjs/common';
+import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
-import {
-  RESPONSE_CODES,
-  ResponseCodeKey,
-  SuccessDefinition,
-} from '../constants/response-codes';
-import {
-  StandardResponse,
-  PaginatedResponse,
-} from '../interfaces/response.interface';
+import { RESPONSE_CODES, ResponseCodeKey, SuccessDefinition } from '../constants/response-codes';
+import { PaginatedResponse, StandardResponse } from '../interfaces/response.interface';
 
 interface SuccessResponsePayload<T> {
   data: T;
@@ -95,9 +83,7 @@ export class ResponseInterceptor<T>
     );
   }
 
-  private isSuccessResponsePayload(
-    res: unknown,
-  ): res is SuccessResponsePayload<unknown> {
+  private isSuccessResponsePayload(res: unknown): res is SuccessResponsePayload<unknown> {
     return (
       typeof res === 'object' &&
       res !== null &&
@@ -106,11 +92,7 @@ export class ResponseInterceptor<T>
     );
   }
 
-  private isPaginatedResponsePayload(
-    res: unknown,
-  ): res is PaginatedResponsePayload<unknown> {
-    return (
-      typeof res === 'object' && res !== null && 'items' in res && 'meta' in res
-    );
+  private isPaginatedResponsePayload(res: unknown): res is PaginatedResponsePayload<unknown> {
+    return typeof res === 'object' && res !== null && 'items' in res && 'meta' in res;
   }
 }

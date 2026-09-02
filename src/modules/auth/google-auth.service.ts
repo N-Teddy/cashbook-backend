@@ -1,8 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { OAuth2Client } from 'google-auth-library';
 import { AppConfigService } from '../../common/config/config.service';
-import { CustomErrorException } from '../../common/exceptions/custom-error.exception';
 import { RESPONSE_CODES } from '../../common/constants/response-codes';
+import { CustomErrorException } from '../../common/exceptions/custom-error.exception';
 
 export interface GooglePayload {
   sub: string;
@@ -28,7 +28,6 @@ export class GoogleAuthService {
         idToken,
         audience: allowedClientIds.length > 0 ? allowedClientIds : undefined,
       });
-
 
       const payload = ticket.getPayload();
       if (!payload || !payload.email) {

@@ -1,13 +1,19 @@
-import { Injectable, NotFoundException, ForbiddenException, BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In } from 'typeorm';
+import { In, Repository } from 'typeorm';
+import { ProfileEntity } from '../../database/entities/profile.entity';
 import { TagEntity } from '../../database/entities/tag.entity';
 import { TagShareEntity } from '../../database/entities/tag-share.entity';
-import { ProfileEntity } from '../../database/entities/profile.entity';
 import { CreateTagDto } from './dto/create-tag.dto';
-import { UpdateTagDto } from './dto/update-tag.dto';
 import { QueryTagsDto } from './dto/query-tags.dto';
 import { ShareEntityDto } from './dto/share-entity.dto';
+import { UpdateTagDto } from './dto/update-tag.dto';
 
 @Injectable()
 export class TagsService {
@@ -145,16 +151,22 @@ export class TagsService {
     }
 
     if (!tag.profileId) {
-      throw new BadRequestException('System default tags are global and cannot be explicitly shared');
+      throw new BadRequestException(
+        'System default tags are global and cannot be explicitly shared',
+      );
     }
 
     if (tag.profileId !== ownerProfileId) {
-      throw new ForbiddenException('You can only manage sharing settings for tags owned by your active profile');
+      throw new ForbiddenException(
+        'You can only manage sharing settings for tags owned by your active profile',
+      );
     }
 
     const targetIds = dto.targetProfileIds.filter((id) => id !== ownerProfileId);
     if (targetIds.length === 0) {
-      throw new BadRequestException('Target profiles must be valid profiles distinct from active profile');
+      throw new BadRequestException(
+        'Target profiles must be valid profiles distinct from active profile',
+      );
     }
 
     const validProfiles = await this.profileRepository.find({
@@ -162,7 +174,9 @@ export class TagsService {
     });
 
     if (validProfiles.length !== targetIds.length) {
-      throw new BadRequestException('One or more target profile IDs are invalid or do not belong to your user account');
+      throw new BadRequestException(
+        'One or more target profile IDs are invalid or do not belong to your user account',
+      );
     }
 
     const sharesToCreate: TagShareEntity[] = [];
@@ -213,11 +227,7 @@ export class TagsService {
   /**
    * Lists all profile shares for a specific tag owned by active profile.
    */
-  async getShares(
-    userId: string,
-    ownerProfileId: string,
-    slug: string,
-  ): Promise<TagShareEntity[]> {
+  async getShares(userId: string, ownerProfileId: string, slug: string): Promise<TagShareEntity[]> {
     const tag = await this.tagRepository.findOne({ where: { slug } });
 
     if (!tag) {
@@ -225,7 +235,9 @@ export class TagsService {
     }
 
     if (tag.profileId !== ownerProfileId) {
-      throw new ForbiddenException('You can only view sharing details for tags owned by your active profile');
+      throw new ForbiddenException(
+        'You can only view sharing details for tags owned by your active profile',
+      );
     }
 
     return this.tagShareRepository.find({

@@ -1,13 +1,19 @@
-import { Injectable, NotFoundException, ForbiddenException, BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { CategoryEntity } from '../../database/entities/category.entity';
 import { CategoryShareEntity } from '../../database/entities/category-share.entity';
 import { ProfileEntity } from '../../database/entities/profile.entity';
 import { CreateCategoryDto } from './dto/create-category.dto';
-import { UpdateCategoryDto } from './dto/update-category.dto';
 import { QueryCategoriesDto } from './dto/query-categories.dto';
 import { ShareEntityDto } from './dto/share-entity.dto';
+import { UpdateCategoryDto } from './dto/update-category.dto';
 
 @Injectable()
 export class CategoriesService {
@@ -101,7 +107,9 @@ export class CategoriesService {
         existing.archivedAt = null;
         return this.categoryRepository.save(existing);
       }
-      throw new ConflictException(`Category with name '${dto.name}' already exists in your profile`);
+      throw new ConflictException(
+        `Category with name '${dto.name}' already exists in your profile`,
+      );
     }
 
     const category = this.categoryRepository.create({
@@ -129,7 +137,9 @@ export class CategoriesService {
     }
 
     if (!category.profileId) {
-      throw new ForbiddenException('System default categories are read-only and cannot be modified');
+      throw new ForbiddenException(
+        'System default categories are read-only and cannot be modified',
+      );
     }
 
     if (category.profileId !== profileId) {
@@ -161,17 +171,23 @@ export class CategoriesService {
     }
 
     if (!category.profileId) {
-      throw new BadRequestException('System default categories are global and cannot be explicitly shared');
+      throw new BadRequestException(
+        'System default categories are global and cannot be explicitly shared',
+      );
     }
 
     if (category.profileId !== ownerProfileId) {
-      throw new ForbiddenException('You can only manage sharing settings for categories owned by your active profile');
+      throw new ForbiddenException(
+        'You can only manage sharing settings for categories owned by your active profile',
+      );
     }
 
     // Filter target profiles: must belong to the user and not be the owner profile itself
     const targetIds = dto.targetProfileIds.filter((id) => id !== ownerProfileId);
     if (targetIds.length === 0) {
-      throw new BadRequestException('Target profiles must be valid profiles distinct from the active profile');
+      throw new BadRequestException(
+        'Target profiles must be valid profiles distinct from the active profile',
+      );
     }
 
     const validProfiles = await this.profileRepository.find({
@@ -179,7 +195,9 @@ export class CategoriesService {
     });
 
     if (validProfiles.length !== targetIds.length) {
-      throw new BadRequestException('One or more target profile IDs are invalid or do not belong to your user account');
+      throw new BadRequestException(
+        'One or more target profile IDs are invalid or do not belong to your user account',
+      );
     }
 
     const sharesToCreate: CategoryShareEntity[] = [];
@@ -248,7 +266,9 @@ export class CategoriesService {
     }
 
     if (category.profileId !== ownerProfileId) {
-      throw new ForbiddenException('You can only view sharing details for categories owned by your active profile');
+      throw new ForbiddenException(
+        'You can only view sharing details for categories owned by your active profile',
+      );
     }
 
     return this.categoryShareRepository.find({
@@ -294,7 +314,9 @@ export class CategoriesService {
     }
 
     if (category.profileId !== profileId) {
-      throw new ForbiddenException('You can only unarchive categories owned by your active profile');
+      throw new ForbiddenException(
+        'You can only unarchive categories owned by your active profile',
+      );
     }
 
     category.archivedAt = null;

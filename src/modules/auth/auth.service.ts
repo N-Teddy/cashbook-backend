@@ -1,27 +1,27 @@
 import { Injectable } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
 import { JwtService } from '@nestjs/jwt';
+import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
-import { UserEntity } from '../../database/entities/user.entity';
+import { Repository } from 'typeorm';
+import { AppConfigService } from '../../common/config/config.service';
+import { RESPONSE_CODES } from '../../common/constants/response-codes';
+import { OtpType } from '../../common/enums/otp-type.enum';
+import { CustomErrorException } from '../../common/exceptions/custom-error.exception';
 import { ProfileEntity } from '../../database/entities/profile.entity';
 import { RefreshTokenEntity } from '../../database/entities/refresh-token.entity';
-import { OtpType } from '../../common/enums/otp-type.enum';
-import { AppConfigService } from '../../common/config/config.service';
-import { OtpService } from './otp.service';
-import { GoogleAuthService } from './google-auth.service';
-import { CustomErrorException } from '../../common/exceptions/custom-error.exception';
-import { RESPONSE_CODES } from '../../common/constants/response-codes';
-import { RegisterDto } from './dto/register.dto';
-import { LoginDto } from './dto/login.dto';
-import { GoogleAuthDto } from './dto/google-auth.dto';
-import { VerifyOtpDto } from './dto/verify-otp.dto';
-import { ResendOtpDto } from './dto/resend-otp.dto';
-import { RefreshTokenDto } from './dto/refresh-token.dto';
+import { UserEntity } from '../../database/entities/user.entity';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
-import { ResetPasswordDto } from './dto/reset-password.dto';
+import { GoogleAuthDto } from './dto/google-auth.dto';
 import { LinkAccountDto } from './dto/link-account.dto';
+import { LoginDto } from './dto/login.dto';
+import { RefreshTokenDto } from './dto/refresh-token.dto';
+import { RegisterDto } from './dto/register.dto';
+import { ResendOtpDto } from './dto/resend-otp.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
+import { VerifyOtpDto } from './dto/verify-otp.dto';
+import { GoogleAuthService } from './google-auth.service';
+import { OtpService } from './otp.service';
 
 export interface AuthTokens {
   accessToken: string;
@@ -49,11 +49,16 @@ function parseDurationToMs(durationStr: string): number {
   const value = parseInt(match[1], 10);
   const unit = match[2];
   switch (unit) {
-    case 's': return value * 1000;
-    case 'm': return value * 60 * 1000;
-    case 'h': return value * 60 * 60 * 1000;
-    case 'd': return value * 24 * 60 * 60 * 1000;
-    default: return value * 1000;
+    case 's':
+      return value * 1000;
+    case 'm':
+      return value * 60 * 1000;
+    case 'h':
+      return value * 60 * 60 * 1000;
+    case 'd':
+      return value * 24 * 60 * 60 * 1000;
+    default:
+      return value * 1000;
   }
 }
 
@@ -70,7 +75,7 @@ export class AuthService {
     private readonly configService: AppConfigService,
     private readonly otpService: OtpService,
     private readonly googleAuthService: GoogleAuthService,
-  ) { }
+  ) {}
 
   async register(dto: RegisterDto): Promise<AuthResponse> {
     const cleanEmail = dto.email.toLowerCase().trim();
@@ -115,7 +120,6 @@ export class AuthService {
       }
       throw error;
     }
-
 
     await this.otpService.generateAndSendOtp(cleanEmail, OtpType.EMAIL_VERIFICATION);
 
@@ -173,7 +177,6 @@ export class AuthService {
 
     const tokens = await this.generateTokens(user.id, user.email);
 
-
     const activeProfiles = user.profiles ? user.profiles.filter((p) => !p.deletedAt) : [];
     const defaultProfile = activeProfiles.find((p) => p.isDefault) || activeProfiles[0];
 
@@ -210,7 +213,6 @@ export class AuthService {
         lastLoginAt: new Date(),
       });
       await this.userRepository.save(user);
-
     } else {
       if (!user.googleId) {
         user.googleId = googleId;
@@ -227,7 +229,6 @@ export class AuthService {
     }
 
     const tokens = await this.generateTokens(user.id, user.email);
-
 
     const activeProfiles = user.profiles ? user.profiles.filter((p) => !p.deletedAt) : [];
     const defaultProfile = activeProfiles.find((p) => p.isDefault) || activeProfiles[0];
@@ -334,10 +335,7 @@ export class AuthService {
 
     if (!matchedRecord) {
       // Possible token reuse attack — revoke all tokens for safety
-      await this.refreshTokenRepository.update(
-        { userId: payload.sub },
-        { isRevoked: true },
-      );
+      await this.refreshTokenRepository.update({ userId: payload.sub }, { isRevoked: true });
       throw new CustomErrorException(RESPONSE_CODES.TOKEN_EXPIRED, {
         message: 'Refresh token invalid or already used. All sessions revoked for security.',
       });
@@ -356,10 +354,7 @@ export class AuthService {
   }
 
   async logout(userId: string): Promise<{ message: string }> {
-    await this.refreshTokenRepository.update(
-      { userId, isRevoked: false },
-      { isRevoked: true },
-    );
+    await this.refreshTokenRepository.update({ userId, isRevoked: false }, { isRevoked: true });
     return { message: 'Logged out successfully.' };
   }
 
@@ -384,7 +379,9 @@ export class AuthService {
     await this.userRepository.save(user);
 
     await this.logoutAll(user.id);
-    return { message: 'Password updated successfully. Please log in again with your new password.' };
+    return {
+      message: 'Password updated successfully. Please log in again with your new password.',
+    };
   }
 
   async forgotPassword(dto: ForgotPasswordDto): Promise<{ message: string }> {
@@ -466,9 +463,7 @@ export class AuthService {
       throw new CustomErrorException(RESPONSE_CODES.USER_NOT_FOUND);
     }
 
-    const activeProfiles = freshUser.profiles
-      ? freshUser.profiles.filter((p) => !p.deletedAt)
-      : [];
+    const activeProfiles = freshUser.profiles ? freshUser.profiles.filter((p) => !p.deletedAt) : [];
     const defaultProfile = activeProfiles.find((p) => p.isDefault) || activeProfiles[0];
 
     return {

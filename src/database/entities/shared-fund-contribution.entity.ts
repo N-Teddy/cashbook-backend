@@ -1,0 +1,42 @@
+import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
+import { BaseEntity } from './base.entity';
+import { ProfileEntity } from './profile.entity';
+import { SharedFundEntity } from './shared-fund.entity';
+
+@Entity('shared_fund_contributions')
+export class SharedFundContributionEntity extends BaseEntity {
+  @Index()
+  @Column({ name: 'shared_fund_id', type: 'uuid' })
+  sharedFundId: string;
+
+  @ManyToOne(
+    () => SharedFundEntity,
+    (sf) => sf.contributions,
+    { onDelete: 'CASCADE' },
+  )
+  @JoinColumn({ name: 'shared_fund_id' })
+  sharedFund: SharedFundEntity;
+
+  @Index()
+  @Column({ name: 'contributor_profile_id', type: 'uuid', nullable: true })
+  contributorProfileId?: string | null;
+
+  @ManyToOne(() => ProfileEntity, { onDelete: 'SET NULL', nullable: true })
+  @JoinColumn({ name: 'contributor_profile_id' })
+  contributorProfile?: ProfileEntity | null;
+
+  @Column({ name: 'temp_contributor_name', type: 'varchar', length: 100, nullable: true })
+  tempContributorName?: string | null;
+
+  @Column({ type: 'decimal', precision: 15, scale: 2 })
+  amount: number;
+
+  @Column({ type: 'varchar', length: 10 })
+  currency: string;
+
+  @Column({ type: 'text', nullable: true })
+  note?: string | null;
+
+  @Column({ name: 'sync_status', type: 'varchar', length: 30, default: 'synced' })
+  syncStatus: string;
+}

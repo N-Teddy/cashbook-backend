@@ -1,9 +1,9 @@
 import {
-  PrimaryGeneratedColumn,
   CreateDateColumn,
-  UpdateDateColumn,
   DeleteDateColumn,
+  PrimaryGeneratedColumn,
   BaseEntity as TypeOrmBaseEntity,
+  UpdateDateColumn,
 } from 'typeorm';
 
 export abstract class BaseEntity extends TypeOrmBaseEntity {

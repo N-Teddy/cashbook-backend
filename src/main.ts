@@ -1,13 +1,14 @@
 import * as dns from 'dns';
+
 dns.setDefaultResultOrder('ipv4first');
 
-import { NestFactory, Reflector } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
-import helmet from 'helmet';
-import compression from 'compression';
-import cookieParser from 'cookie-parser';
+import { NestFactory, Reflector } from '@nestjs/core';
 import { SwaggerModule } from '@nestjs/swagger';
 import { apiReference } from '@scalar/nestjs-api-reference';
+import compression from 'compression';
+import cookieParser from 'cookie-parser';
+import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 
 import { AppModule } from './app.module';
@@ -94,9 +95,7 @@ async function bootstrap() {
   logger.log(
     `Cashbook Backend operational at: http://localhost:${port}/${configService.globalPrefix}`,
   );
-  logger.log(
-    `Scalar API Reference available at: http://localhost:${port}/docs`,
-  );
+  logger.log(`Scalar API Reference available at: http://localhost:${port}/docs`);
   logger.log(
     `Swagger Documentation available at: http://localhost:${port}/${configService.swaggerPrefix}`,
   );

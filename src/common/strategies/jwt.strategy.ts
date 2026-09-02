@@ -1,9 +1,9 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
-import { AppConfigService } from '../config/config.service';
 import { DataSource } from 'typeorm';
 import { UserEntity } from '../../database/entities/user.entity';
+import { AppConfigService } from '../config/config.service';
 
 export interface JwtPayload {
   sub: string;

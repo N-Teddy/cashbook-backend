@@ -162,12 +162,12 @@ export class AppConfigService {
     return this.configService.get<number>('SALT_ROUNDS_PIN', 10);
   }
 
-
-
   getDocumentBuilder() {
     return new DocumentBuilder()
       .setTitle('Cashbook REST API')
-      .setDescription('Backend server API for Cashbook multi-tenant cloud sync, auth, and profile management.')
+      .setDescription(
+        'Backend server API for Cashbook multi-tenant cloud sync, auth, and profile management.',
+      )
       .setVersion('1.0.0')
       .addBearerAuth(
         {

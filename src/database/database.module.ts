@@ -1,8 +1,8 @@
 import { Module } from '@nestjs/common';
-import { TypeOrmModule } from '@nestjs/typeorm';
 import { ConfigModule } from '@nestjs/config';
-import { AppConfigService } from '../common/config/config.service';
+import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppConfigModule } from '../common/config/config.module';
+import { AppConfigService } from '../common/config/config.service';
 
 @Module({
   imports: [
@@ -24,4 +24,4 @@ import { AppConfigModule } from '../common/config/config.module';
   ],
   exports: [TypeOrmModule],
 })
-export class DatabaseModule { }
+export class DatabaseModule {}

@@ -1,4 +1,4 @@
-import { Entity, Column, OneToMany, Index } from 'typeorm';
+import { Column, Entity, Index, OneToMany } from 'typeorm';
 import { BaseEntity } from './base.entity';
 import { ProfileEntity } from './profile.entity';
 import { RefreshTokenEntity } from './refresh-token.entity';
@@ -35,9 +35,17 @@ export class UserEntity extends BaseEntity {
   @Column({ name: 'token_version', type: 'integer', default: 0 })
   tokenVersion: number;
 
-  @OneToMany(() => ProfileEntity, (profile) => profile.user, { cascade: true })
+  @OneToMany(
+    () => ProfileEntity,
+    (profile) => profile.user,
+    { cascade: true },
+  )
   profiles: ProfileEntity[];
 
-  @OneToMany(() => RefreshTokenEntity, (token) => token.user, { cascade: true })
+  @OneToMany(
+    () => RefreshTokenEntity,
+    (token) => token.user,
+    { cascade: true },
+  )
   refreshTokens: RefreshTokenEntity[];
 }

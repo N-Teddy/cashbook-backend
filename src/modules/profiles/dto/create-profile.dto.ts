@@ -37,7 +37,11 @@ export class CreateProfileDto {
   @IsOptional()
   isBiometricEnabled?: boolean;
 
-  @ApiProperty({ example: '1234', description: '4 or 6-digit numeric PIN passcode', required: false })
+  @ApiProperty({
+    example: '1234',
+    description: '4 or 6-digit numeric PIN passcode',
+    required: false,
+  })
   @IsString()
   @IsOptional()
   @Matches(/^\d{4}(\d{2})?$/, { message: 'PIN must consist of exactly 4 or 6 numeric digits' })
