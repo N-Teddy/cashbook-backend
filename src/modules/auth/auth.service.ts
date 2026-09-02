@@ -10,8 +10,6 @@ import { OtpType } from '../../common/enums/otp-type.enum';
 import { AppConfigService } from '../../common/config/config.service';
 import { OtpService } from './otp.service';
 import { GoogleAuthService } from './google-auth.service';
-import { AppEventsService } from '../../common/events/events.service';
-import { APP_EVENTS } from '../../common/events/app-events';
 import { CustomErrorException } from '../../common/exceptions/custom-error.exception';
 import { RESPONSE_CODES } from '../../common/constants/response-codes';
 import { RegisterDto } from './dto/register.dto';
@@ -72,7 +70,6 @@ export class AuthService {
     private readonly configService: AppConfigService,
     private readonly otpService: OtpService,
     private readonly googleAuthService: GoogleAuthService,
-    private readonly eventsService: AppEventsService,
   ) {}
 
   async register(dto: RegisterDto): Promise<AuthResponse> {
@@ -119,11 +116,6 @@ export class AuthService {
       throw error;
     }
 
-    this.eventsService.emit(APP_EVENTS.USER_REGISTERED, {
-      userId: user.id,
-      email: user.email,
-      timestamp: new Date(),
-    });
 
     await this.otpService.generateAndSendOtp(cleanEmail, OtpType.EMAIL_VERIFICATION);
 
@@ -181,11 +173,6 @@ export class AuthService {
 
     const tokens = await this.generateTokens(user.id, user.email);
 
-    this.eventsService.emit(APP_EVENTS.USER_LOGGED_IN, {
-      userId: user.id,
-      email: user.email,
-      timestamp: new Date(),
-    });
 
     const activeProfiles = user.profiles ? user.profiles.filter((p) => !p.deletedAt) : [];
     const defaultProfile = activeProfiles.find((p) => p.isDefault) || activeProfiles[0];
@@ -224,11 +211,6 @@ export class AuthService {
       });
       await this.userRepository.save(user);
 
-      this.eventsService.emit(APP_EVENTS.USER_REGISTERED, {
-        userId: user.id,
-        email: user.email,
-        timestamp: new Date(),
-      });
     } else {
       if (!user.googleId) {
         user.googleId = googleId;
@@ -246,11 +228,6 @@ export class AuthService {
 
     const tokens = await this.generateTokens(user.id, user.email);
 
-    this.eventsService.emit(APP_EVENTS.USER_LOGGED_IN, {
-      userId: user.id,
-      email: user.email,
-      timestamp: new Date(),
-    });
 
     const activeProfiles = user.profiles ? user.profiles.filter((p) => !p.deletedAt) : [];
     const defaultProfile = activeProfiles.find((p) => p.isDefault) || activeProfiles[0];

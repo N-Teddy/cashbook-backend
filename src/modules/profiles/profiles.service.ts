@@ -4,8 +4,6 @@ import { Repository } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import { ProfileEntity } from '../../database/entities/profile.entity';
 import { UserEntity } from '../../database/entities/user.entity';
-import { AppEventsService } from '../../common/events/events.service';
-import { APP_EVENTS } from '../../common/events/app-events';
 import { CustomErrorException } from '../../common/exceptions/custom-error.exception';
 import { RESPONSE_CODES } from '../../common/constants/response-codes';
 import { AppConfigService } from '../../common/config/config.service';
@@ -21,7 +19,6 @@ export class ProfilesService {
     private readonly profileRepository: Repository<ProfileEntity>,
     @InjectRepository(UserEntity)
     private readonly userRepository: Repository<UserEntity>,
-    private readonly eventsService: AppEventsService,
     private readonly configService: AppConfigService,
   ) {}
 
@@ -59,13 +56,6 @@ export class ProfilesService {
 
     await this.userRepository.update({ id: userId }, { profileCompleted: true });
 
-    this.eventsService.emit(APP_EVENTS.PROFILE_CREATED, {
-      profileId: savedProfile.id,
-      userId,
-      name: savedProfile.name,
-      currency: savedProfile.currency,
-      timestamp: new Date(),
-    });
 
     return savedProfile;
   }

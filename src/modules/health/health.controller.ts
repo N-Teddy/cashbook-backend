@@ -1,8 +1,6 @@
-import { Controller, Get, NotFoundException } from '@nestjs/common';
+import { Controller, Get } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { DataSource } from 'typeorm';
-import { AppEventsService } from '../../common/events/events.service';
-import { APP_EVENTS } from '../../common/events/app-events';
 import { Public } from '../../common/decorators/public.decorator';
 import { AppConfigService } from '../../common/config/config.service';
 
@@ -12,7 +10,6 @@ import { AppConfigService } from '../../common/config/config.service';
 export class HealthController {
   constructor(
     private dataSource: DataSource,
-    private eventsService: AppEventsService,
     private configService: AppConfigService,
   ) {}
 
