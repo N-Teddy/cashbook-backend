@@ -76,36 +76,35 @@ export class AccountsService {
       );
     }
 
-    const existingCount = await this.accountRepository.count({
-      where: { profileId, archivedAt: IsNull() },
+    return this.accountRepository.manager.transaction(async (manager) => {
+      const existingCount = await manager.count(AccountEntity, {
+        where: { profileId, archivedAt: IsNull() },
+      });
+
+      const isFirstAccount = existingCount === 0;
+      const isDefault = isFirstAccount ? true : (dto.isDefault ?? false);
+
+      // 2. Default Auto-Swap Logic
+      if (isDefault && !isFirstAccount) {
+        await manager.update(AccountEntity, { profileId, isDefault: true }, { isDefault: false });
+      }
+
+      const account = manager.create(AccountEntity, {
+        profileId,
+        name: dto.name,
+        type: dto.type,
+        currency: dto.currency,
+        accountNumber: dto.accountNumber ?? null,
+        institutionName: dto.institutionName ?? null,
+        isDefault,
+        icon: dto.icon ?? null,
+        color: dto.color ?? null,
+        notes: dto.notes ?? null,
+        syncStatus: DEFAULT_SYNC_STATUS,
+      });
+
+      return manager.save(account);
     });
-
-    const isFirstAccount = existingCount === 0;
-    const isDefault = isFirstAccount ? true : (dto.isDefault ?? false);
-
-    // 2. Default Auto-Swap Logic
-    if (isDefault && !isFirstAccount) {
-      await this.accountRepository.update({ profileId, isDefault: true }, { isDefault: false });
-    }
-
-    const account = this.accountRepository.create({
-      profileId,
-      name: dto.name,
-      type: dto.type,
-      currency: dto.currency,
-      accountNumber: dto.accountNumber ?? null,
-      institutionName: dto.institutionName ?? null,
-      isDefault,
-      icon: dto.icon ?? null,
-      color: dto.color ?? null,
-      notes: dto.notes ?? null,
-      syncStatus: DEFAULT_SYNC_STATUS,
-    });
-
-    const savedAccount = await this.accountRepository.save(account);
-
-    // Initial balance creation can be linked to opening_balance category here when transaction module is wired
-    return savedAccount;
   }
 
   /**
@@ -115,45 +114,61 @@ export class AccountsService {
    * 2. Auto-swaps default account if isDefault is updated to true.
    */
   async update(profileId: string, id: string, dto: UpdateAccountDto): Promise<AccountEntity> {
-    const account = await this.findOne(profileId, id);
+    return this.accountRepository.manager.transaction(async (manager) => {
+      const account = await manager.findOne(AccountEntity, {
+        where: { id, profileId },
+      });
 
-    if (dto.isDefault && !account.isDefault) {
-      await this.accountRepository.update({ profileId, isDefault: true }, { isDefault: false });
-      account.isDefault = true;
-    } else if (dto.isDefault === false && account.isDefault) {
-      throw new BadRequestException(
-        'Cannot unset default account directly. Set another account as default first.',
-      );
-    }
+      if (!account) {
+        throw new NotFoundException(`Account with ID '${id}' not found`);
+      }
 
-    if (dto.name !== undefined) account.name = dto.name;
-    if (dto.type !== undefined) account.type = dto.type;
-    if (dto.accountNumber !== undefined) account.accountNumber = dto.accountNumber;
-    if (dto.institutionName !== undefined) account.institutionName = dto.institutionName;
-    if (dto.icon !== undefined) account.icon = dto.icon;
-    if (dto.color !== undefined) account.color = dto.color;
-    if (dto.notes !== undefined) account.notes = dto.notes;
+      if (dto.isDefault && !account.isDefault) {
+        await manager.update(AccountEntity, { profileId, isDefault: true }, { isDefault: false });
+        account.isDefault = true;
+      } else if (dto.isDefault === false && account.isDefault) {
+        throw new BadRequestException(
+          'Cannot unset default account directly. Set another account as default first.',
+        );
+      }
 
-    return this.accountRepository.save(account);
+      if (dto.name !== undefined) account.name = dto.name;
+      if (dto.type !== undefined) account.type = dto.type;
+      if (dto.accountNumber !== undefined) account.accountNumber = dto.accountNumber;
+      if (dto.institutionName !== undefined) account.institutionName = dto.institutionName;
+      if (dto.icon !== undefined) account.icon = dto.icon;
+      if (dto.color !== undefined) account.color = dto.color;
+      if (dto.notes !== undefined) account.notes = dto.notes;
+
+      return manager.save(account);
+    });
   }
 
   /**
    * Sets an account as the default account for the active profile space.
    */
   async setDefault(profileId: string, id: string): Promise<AccountEntity> {
-    const account = await this.findOne(profileId, id);
+    return this.accountRepository.manager.transaction(async (manager) => {
+      const account = await manager.findOne(AccountEntity, {
+        where: { id, profileId },
+      });
 
-    if (account.archivedAt) {
-      throw new BadRequestException('Archived accounts cannot be set as default.');
-    }
+      if (!account) {
+        throw new NotFoundException(`Account with ID '${id}' not found`);
+      }
 
-    if (!account.isDefault) {
-      await this.accountRepository.update({ profileId, isDefault: true }, { isDefault: false });
-      account.isDefault = true;
-      await this.accountRepository.save(account);
-    }
+      if (account.archivedAt) {
+        throw new BadRequestException('Archived accounts cannot be set as default.');
+      }
 
-    return account;
+      if (!account.isDefault) {
+        await manager.update(AccountEntity, { profileId, isDefault: true }, { isDefault: false });
+        account.isDefault = true;
+        await manager.save(account);
+      }
+
+      return account;
+    });
   }
 
   /**

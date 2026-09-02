@@ -58,82 +58,100 @@ export class FundsService {
    * 2. Auto-swaps existing default fund if isDefault is specified as true.
    */
   async create(profileId: string, dto: CreateFundDto): Promise<FundEntity> {
-    const existingCount = await this.fundRepository.count({
-      where: { profileId, archivedAt: IsNull() },
+    return this.fundRepository.manager.transaction(async (manager) => {
+      const existingCount = await manager.count(FundEntity, {
+        where: { profileId, archivedAt: IsNull() },
+      });
+
+      const isFirstFund = existingCount === 0;
+      const isDefault = isFirstFund ? true : (dto.isDefault ?? false);
+
+      if (isDefault && !isFirstFund) {
+        await manager.update(FundEntity, { profileId, isDefault: true }, { isDefault: false });
+      }
+
+      const fund = manager.create(FundEntity, {
+        profileId,
+        name: dto.name,
+        type: dto.type,
+        targetAmount: dto.targetAmount ?? null,
+        targetDate: dto.targetDate ? new Date(dto.targetDate) : null,
+        isDefault,
+        icon: dto.icon ?? null,
+        color: dto.color ?? null,
+        notes: dto.notes ?? null,
+        syncStatus: DEFAULT_SYNC_STATUS,
+      });
+
+      return manager.save(fund);
     });
-
-    const isFirstFund = existingCount === 0;
-    const isDefault = isFirstFund ? true : (dto.isDefault ?? false);
-
-    if (isDefault && !isFirstFund) {
-      await this.fundRepository.update({ profileId, isDefault: true }, { isDefault: false });
-    }
-
-    const fund = this.fundRepository.create({
-      profileId,
-      name: dto.name,
-      type: dto.type,
-      targetAmount: dto.targetAmount ?? null,
-      targetDate: dto.targetDate ? new Date(dto.targetDate) : null,
-      isDefault,
-      icon: dto.icon ?? null,
-      color: dto.color ?? null,
-      notes: dto.notes ?? null,
-      syncStatus: DEFAULT_SYNC_STATUS,
-    });
-
-    return this.fundRepository.save(fund);
   }
 
   /**
    * Updates logical fund details.
    */
   async update(profileId: string, id: string, dto: UpdateFundDto): Promise<FundEntity> {
-    const fund = await this.findOne(profileId, id);
-
-    if (dto.isDefault && !fund.isDefault) {
-      await this.fundRepository.update({ profileId, isDefault: true }, { isDefault: false });
-      fund.isDefault = true;
-    } else if (dto.isDefault === false && fund.isDefault) {
-      const activeCount = await this.fundRepository.count({
-        where: { profileId, archivedAt: IsNull() },
+    return this.fundRepository.manager.transaction(async (manager) => {
+      const fund = await manager.findOne(FundEntity, {
+        where: { id, profileId },
       });
-      if (activeCount > 1) {
-        throw new BadRequestException(
-          'Cannot unset default fund directly. Set another fund as default first.',
-        );
+
+      if (!fund) {
+        throw new NotFoundException(`Logical fund with ID '${id}' not found`);
       }
-    }
 
-    if (dto.name !== undefined) fund.name = dto.name;
-    if (dto.type !== undefined) fund.type = dto.type;
-    if (dto.targetAmount !== undefined) fund.targetAmount = dto.targetAmount;
-    if (dto.targetDate !== undefined)
-      fund.targetDate = dto.targetDate ? new Date(dto.targetDate) : null;
-    if (dto.icon !== undefined) fund.icon = dto.icon;
-    if (dto.color !== undefined) fund.color = dto.color;
-    if (dto.notes !== undefined) fund.notes = dto.notes;
+      if (dto.isDefault && !fund.isDefault) {
+        await manager.update(FundEntity, { profileId, isDefault: true }, { isDefault: false });
+        fund.isDefault = true;
+      } else if (dto.isDefault === false && fund.isDefault) {
+        const activeCount = await manager.count(FundEntity, {
+          where: { profileId, archivedAt: IsNull() },
+        });
+        if (activeCount > 1) {
+          throw new BadRequestException(
+            'Cannot unset default fund directly. Set another fund as default first.',
+          );
+        }
+      }
 
-    return this.fundRepository.save(fund);
+      if (dto.name !== undefined) fund.name = dto.name;
+      if (dto.type !== undefined) fund.type = dto.type;
+      if (dto.targetAmount !== undefined) fund.targetAmount = dto.targetAmount;
+      if (dto.targetDate !== undefined)
+        fund.targetDate = dto.targetDate ? new Date(dto.targetDate) : null;
+      if (dto.icon !== undefined) fund.icon = dto.icon;
+      if (dto.color !== undefined) fund.color = dto.color;
+      if (dto.notes !== undefined) fund.notes = dto.notes;
+
+      return manager.save(fund);
+    });
   }
 
   /**
    * Sets a logical fund as default.
    */
   async setDefault(profileId: string, id: string): Promise<FundEntity> {
-    const fund = await this.findOne(profileId, id);
+    return this.fundRepository.manager.transaction(async (manager) => {
+      const fund = await manager.findOne(FundEntity, {
+        where: { id, profileId },
+      });
 
-    if (fund.archivedAt) {
-      throw new BadRequestException('Archived funds cannot be set as default.');
-    }
+      if (!fund) {
+        throw new NotFoundException(`Logical fund with ID '${id}' not found`);
+      }
 
-    if (!fund.isDefault) {
-      await this.fundRepository.update({ profileId, isDefault: true }, { isDefault: false });
-      fund.isDefault = true;
-      await this.fundRepository.save(fund);
-    }
+      if (fund.archivedAt) {
+        throw new BadRequestException('Archived funds cannot be set as default.');
+      }
 
-    return fund;
+      if (!fund.isDefault) {
+        await manager.update(FundEntity, { profileId, isDefault: true }, { isDefault: false });
+        fund.isDefault = true;
+        await manager.save(fund);
+      }
+
+      return fund;
+    });
   }
 
   /**
