@@ -92,9 +92,12 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         };
       }
     } else if (exception instanceof Error) {
+      const isProduction = process.env.NODE_ENV === 'production';
       errorDef = {
         ...RESPONSE_CODES.UNKNOWN_EXCEPTION,
-        defaultMessage: exception.message || RESPONSE_CODES.UNKNOWN_EXCEPTION.defaultMessage,
+        defaultMessage: isProduction
+          ? RESPONSE_CODES.UNKNOWN_EXCEPTION.defaultMessage
+          : exception.message || RESPONSE_CODES.UNKNOWN_EXCEPTION.defaultMessage,
       };
     }
 

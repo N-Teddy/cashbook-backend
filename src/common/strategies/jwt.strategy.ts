@@ -8,6 +8,7 @@ import { UserEntity } from '../../database/entities/user.entity';
 export interface JwtPayload {
   sub: string;
   email: string;
+  tokenVersion?: number;
   type?: 'access' | 'refresh';
 }
 
@@ -26,8 +27,6 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       secretOrKey: configService.jwtSecret,
       algorithms: ['HS256'],
     });
-
-
   }
 
   async validate(payload: JwtPayload): Promise<UserEntity> {
@@ -42,6 +41,10 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
 
     if (!user) {
       throw new UnauthorizedException('User no longer exists');
+    }
+
+    if (payload.tokenVersion !== undefined && user.tokenVersion !== payload.tokenVersion) {
+      throw new UnauthorizedException('Session expired or invalidated');
     }
 
     return user;

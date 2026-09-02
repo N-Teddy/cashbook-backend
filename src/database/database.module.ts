@@ -24,4 +24,4 @@ import { AppConfigModule } from '../common/config/config.module';
   ],
   exports: [TypeOrmModule],
 })
-export class DatabaseModule {}
+export class DatabaseModule { }

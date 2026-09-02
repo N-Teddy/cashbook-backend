@@ -70,7 +70,7 @@ export class AuthService {
     private readonly configService: AppConfigService,
     private readonly otpService: OtpService,
     private readonly googleAuthService: GoogleAuthService,
-  ) {}
+  ) { }
 
   async register(dto: RegisterDto): Promise<AuthResponse> {
     const cleanEmail = dto.email.toLowerCase().trim();

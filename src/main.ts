@@ -31,16 +31,16 @@ async function bootstrap() {
   // Global Response Interceptor
   app.useGlobalInterceptors(new ResponseInterceptor(app.get(Reflector)));
 
+  const configService = app.get(AppConfigService);
+
   // Security & Optimization Middleware
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: 'cross-origin' },
-      contentSecurityPolicy: false, // Disabled global CSP to allow Scalar & Swagger UI inline scripts & CDNs
+      contentSecurityPolicy: configService.isProduction,
     }),
   );
   app.use(compression());
-
-  const configService = app.get(AppConfigService);
 
   // Global Prefix
   app.setGlobalPrefix(configService.globalPrefix);
@@ -54,26 +54,28 @@ async function bootstrap() {
     }),
   );
 
-  // OpenAPI & Scalar API Reference Setup
-  const documentConfig = configService.getDocumentBuilder();
-  const document = SwaggerModule.createDocument(app, documentConfig);
+  // OpenAPI & Scalar API Reference Setup (Disabled in Production)
+  if (!configService.isProduction) {
+    const documentConfig = configService.getDocumentBuilder();
+    const document = SwaggerModule.createDocument(app, documentConfig);
 
-  // Swagger UI
-  SwaggerModule.setup(configService.swaggerPrefix, app, document, {
-    swaggerOptions: {
-      persistAuthorization: true,
-    },
-  });
-
-  // Scalar API Reference
-  app.use(
-    '/docs',
-    apiReference({
-      spec: {
-        content: document,
+    // Swagger UI
+    SwaggerModule.setup(configService.swaggerPrefix, app, document, {
+      swaggerOptions: {
+        persistAuthorization: true,
       },
-    }),
-  );
+    });
+
+    // Scalar API Reference
+    app.use(
+      '/docs',
+      apiReference({
+        spec: {
+          content: document,
+        },
+      }),
+    );
+  }
 
   // CORS Configuration
   app.enableCors({

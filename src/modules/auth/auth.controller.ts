@@ -55,7 +55,7 @@ export class AuthController {
 
   @Public()
   @Post('register')
-  @Throttle({ default: { ttl: 60000, limit: 5 } })
+  @Throttle({ default: { ttl: 60000, limit: 30 } })
   @ApiOperation({ summary: 'Register a new user with Email & Password' })
   @ApiResponse({ status: 201, description: 'Registration initiated. OTP sent to email.' })
   async register(@Body() dto: RegisterDto): Promise<AuthResponse> {
@@ -64,7 +64,7 @@ export class AuthController {
 
   @Public()
   @Post('login')
-  @Throttle({ default: { ttl: 60000, limit: 5 } })
+  @Throttle({ default: { ttl: 60000, limit: 30 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Log in with Email & Password' })
   @ApiResponse({ status: 200, description: 'Login successful or OTP required.' })
@@ -79,6 +79,7 @@ export class AuthController {
 
   @Public()
   @Post('google')
+  @Throttle({ default: { ttl: 60000, limit: 30 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Authenticate / Sign up with Google OAuth ID Token' })
   @ApiResponse({ status: 200, description: 'Google authentication successful.' })
@@ -93,6 +94,7 @@ export class AuthController {
 
   @Public()
   @Post('verify-email')
+  @Throttle({ default: { ttl: 60000, limit: 30 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Verify email ownership with 6-digit OTP code' })
   @ApiResponse({ status: 200, description: 'Email verified successfully. Returns JWT tokens.' })
@@ -107,7 +109,7 @@ export class AuthController {
 
   @Public()
   @Post('resend-otp')
-  @Throttle({ default: { ttl: 60000, limit: 3 } })
+  @Throttle({ default: { ttl: 60000, limit: 30 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Resend OTP verification code' })
   @ApiResponse({ status: 200, description: 'New OTP code sent.' })
@@ -117,6 +119,7 @@ export class AuthController {
 
   @Public()
   @Post('refresh')
+  @Throttle({ default: { ttl: 60000, limit: 30 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Refresh access token using refresh token cookie or body' })
   @ApiResponse({ status: 200, description: 'New JWT access & refresh tokens issued.' })
@@ -170,7 +173,7 @@ export class AuthController {
 
   @Public()
   @Post('forgot-password')
-  @Throttle({ default: { ttl: 60000, limit: 3 } })
+  @Throttle({ default: { ttl: 60000, limit: 30 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Request password reset OTP code' })
   @ApiResponse({ status: 200, description: 'Password reset OTP dispatched.' })
@@ -180,7 +183,7 @@ export class AuthController {
 
   @Public()
   @Post('reset-password')
-  @Throttle({ default: { ttl: 60000, limit: 5 } })
+  @Throttle({ default: { ttl: 60000, limit: 30 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Reset password with OTP code' })
   @ApiResponse({ status: 200, description: 'Password reset successfully.' })
@@ -190,6 +193,7 @@ export class AuthController {
 
   @Public()
   @Post('link-account')
+  @Throttle({ default: { ttl: 60000, limit: 30 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Link email/password credentials to existing Google account via OTP' })
   @ApiResponse({ status: 200, description: 'Account linked successfully.' })

@@ -95,4 +95,4 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
   ],
   exports: [PinoLoggerModule],
 })
-export class AppLoggerModule {}
+export class AppLoggerModule { }

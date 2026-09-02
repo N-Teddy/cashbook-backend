@@ -32,6 +32,9 @@ export class UserEntity extends BaseEntity {
   @Column({ name: 'last_login_at', type: 'timestamp with time zone', nullable: true })
   lastLoginAt?: Date | null;
 
+  @Column({ name: 'token_version', type: 'integer', default: 0 })
+  tokenVersion: number;
+
   @OneToMany(() => ProfileEntity, (profile) => profile.user, { cascade: true })
   profiles: ProfileEntity[];
 

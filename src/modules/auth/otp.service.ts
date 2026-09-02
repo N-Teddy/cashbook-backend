@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, MoreThan } from 'typeorm';
 import * as bcrypt from 'bcrypt';
+import { randomInt } from 'crypto';
 import { EmailOtpEntity } from '../../database/entities/email-otp.entity';
 import { OtpType } from '../../common/enums/otp-type.enum';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -41,7 +42,7 @@ export class OtpService {
       { isUsed: true },
     );
 
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
+    const code = randomInt(100000, 1000000).toString();
     const codeHash = await bcrypt.hash(code, this.configService.saltRoundsOtp);
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
 
