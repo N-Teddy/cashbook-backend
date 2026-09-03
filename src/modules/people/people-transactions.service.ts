@@ -1,0 +1,276 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { GiftDirection, RepaymentDirection, TransactionType } from '../../common/enums';
+import {
+  AccountEntity,
+  PersonEntity,
+  ProfileEntity,
+  TransactionEntity,
+} from '../../database/entities';
+import { LedgerService } from '../ledger/ledger.service';
+import { QueryTransactionsDto } from '../transactions/dto';
+import {
+  BorrowMoneyDto,
+  LendMoneyDto,
+  RecordGiftDto,
+  RecordRepaymentDto,
+  WriteOffDebtDto,
+} from './dto';
+
+@Injectable()
+export class PeopleTransactionsService {
+  constructor(
+    @InjectRepository(TransactionEntity)
+    private readonly transactionRepository: Repository<TransactionEntity>,
+    @InjectRepository(PersonEntity)
+    private readonly personRepository: Repository<PersonEntity>,
+    @InjectRepository(AccountEntity)
+    private readonly accountRepository: Repository<AccountEntity>,
+    @InjectRepository(ProfileEntity)
+    private readonly profileRepository: Repository<ProfileEntity>,
+    private readonly ledgerService: LedgerService,
+  ) {}
+
+  /**
+   * Helper to validate person ownership and retrieve entity
+   */
+  private async findPersonOrThrow(profileId: string, personId: string): Promise<PersonEntity> {
+    const person = await this.personRepository.findOne({
+      where: { id: personId, profileId },
+    });
+    if (!person) {
+      throw new NotFoundException(`Person with ID '${personId}' not found`);
+    }
+    return person;
+  }
+
+  /**
+   * Helper to validate account ownership and retrieve entity
+   */
+  private async findAccountOrThrow(profileId: string, accountId: string): Promise<AccountEntity> {
+    const account = await this.accountRepository.findOne({
+      where: { id: accountId, profileId },
+    });
+    if (!account) {
+      throw new NotFoundException(`Account with ID '${accountId}' not found`);
+    }
+    return account;
+  }
+
+  /**
+   * Record money lent to a contact (Cash Outflow, Net Debt Increases)
+   */
+  async lend(profileId: string, personId: string, dto: LendMoneyDto): Promise<TransactionEntity> {
+    const person = await this.findPersonOrThrow(profileId, personId);
+    const account = await this.findAccountOrThrow(profileId, dto.accountId);
+
+    const accountBalance = await this.ledgerService.getAccountBalance(profileId, dto.accountId);
+    if (accountBalance < dto.amount) {
+      throw new BadRequestException(
+        `Insufficient balance in account '${account.name}'. Current: ${accountBalance}, Required: ${dto.amount}`,
+      );
+    }
+
+    const transaction = this.transactionRepository.create({
+      profileId,
+      type: TransactionType.DEBT,
+      amount: dto.amount,
+      currency: account.currency,
+      date: dto.date ? new Date(dto.date) : new Date(),
+      description: dto.notes || `Lent money to ${person.name}`,
+      accountId: dto.accountId,
+      people: [person],
+    });
+
+    return this.transactionRepository.save(transaction);
+  }
+
+  /**
+   * Record money borrowed from a contact (Cash Inflow, Net Debt Decreases into negative)
+   */
+  async borrow(
+    profileId: string,
+    personId: string,
+    dto: BorrowMoneyDto,
+  ): Promise<TransactionEntity> {
+    const person = await this.findPersonOrThrow(profileId, personId);
+    const account = await this.findAccountOrThrow(profileId, dto.accountId);
+
+    const transaction = this.transactionRepository.create({
+      profileId,
+      type: TransactionType.DEBT,
+      amount: -Math.abs(dto.amount),
+      currency: account.currency,
+      date: dto.date ? new Date(dto.date) : new Date(),
+      description: dto.notes || `Borrowed money from ${person.name}`,
+      accountId: dto.accountId,
+      people: [person],
+    });
+
+    return this.transactionRepository.save(transaction);
+  }
+
+  /**
+   * Record repayment for lent or borrowed money
+   */
+  async repay(
+    profileId: string,
+    personId: string,
+    dto: RecordRepaymentDto,
+  ): Promise<TransactionEntity> {
+    const person = await this.findPersonOrThrow(profileId, personId);
+    const account = await this.findAccountOrThrow(profileId, dto.accountId);
+
+    let amount = dto.amount;
+    let description = dto.notes;
+
+    if (dto.direction === RepaymentDirection.RECEIVED) {
+      // Contact pays back money owed to user (Account Inflow)
+      amount = Math.abs(dto.amount);
+      description = description || `Repayment received from ${person.name}`;
+    } else {
+      // User pays back money owed to contact (Account Outflow)
+      const accountBalance = await this.ledgerService.getAccountBalance(profileId, dto.accountId);
+      if (accountBalance < dto.amount) {
+        throw new BadRequestException(
+          `Insufficient balance in account '${account.name}'. Current: ${accountBalance}, Required: ${dto.amount}`,
+        );
+      }
+      amount = -Math.abs(dto.amount);
+      description = description || `Repayment paid to ${person.name}`;
+    }
+
+    const transaction = this.transactionRepository.create({
+      profileId,
+      type: TransactionType.ADJUSTMENT,
+      amount,
+      currency: account.currency,
+      date: dto.date ? new Date(dto.date) : new Date(),
+      description,
+      accountId: dto.accountId,
+      people: [person],
+    });
+
+    return this.transactionRepository.save(transaction);
+  }
+
+  /**
+   * Record a financial gift given to or received from a contact (Debt Neutral)
+   */
+  async gift(profileId: string, personId: string, dto: RecordGiftDto): Promise<TransactionEntity> {
+    const person = await this.findPersonOrThrow(profileId, personId);
+    const account = await this.findAccountOrThrow(profileId, dto.accountId);
+
+    let amount = dto.amount;
+    let description = dto.notes;
+
+    if (dto.direction === GiftDirection.GIVEN) {
+      // User gave gift to contact (Account Outflow)
+      const accountBalance = await this.ledgerService.getAccountBalance(profileId, dto.accountId);
+      if (accountBalance < dto.amount) {
+        throw new BadRequestException(
+          `Insufficient balance in account '${account.name}'. Current: ${accountBalance}, Required: ${dto.amount}`,
+        );
+      }
+      amount = Math.abs(dto.amount);
+      description = description || `Gift given to ${person.name}`;
+    } else {
+      // User received gift from contact (Account Inflow)
+      amount = -Math.abs(dto.amount);
+      description = description || `Gift received from ${person.name}`;
+    }
+
+    const transaction = this.transactionRepository.create({
+      profileId,
+      type: TransactionType.GIFT,
+      amount,
+      currency: account.currency,
+      date: dto.date ? new Date(dto.date) : new Date(),
+      description,
+      accountId: dto.accountId,
+      people: [person],
+    });
+
+    return this.transactionRepository.save(transaction);
+  }
+
+  /**
+   * Forgive or write off outstanding debt for a contact (Cash Neutral)
+   */
+  async writeOff(
+    profileId: string,
+    personId: string,
+    dto: WriteOffDebtDto,
+  ): Promise<TransactionEntity> {
+    const person = await this.findPersonOrThrow(profileId, personId);
+    const debtSummary = await this.ledgerService.getPersonDebtSummary(profileId, personId);
+
+    if (debtSummary.netBalance === 0) {
+      throw new BadRequestException(
+        `Person '${person.name}' has no outstanding net debt to write off.`,
+      );
+    }
+
+    let writeOffAmount = dto.amount;
+    if (!writeOffAmount) {
+      writeOffAmount = debtSummary.netBalance;
+    } else if (writeOffAmount > Math.abs(debtSummary.netBalance)) {
+      throw new BadRequestException(
+        `Write-off amount (${writeOffAmount}) exceeds outstanding net debt (${debtSummary.netBalance}).`,
+      );
+    }
+
+    const profile = await this.profileRepository.findOne({ where: { id: profileId } });
+    const defaultAccount = await this.accountRepository.findOne({ where: { profileId } });
+    if (!defaultAccount) {
+      throw new NotFoundException(`No active account found for profile '${profileId}'`);
+    }
+
+    const transaction = this.transactionRepository.create({
+      profileId,
+      type: TransactionType.WRITE_OFF,
+      amount: writeOffAmount,
+      currency: profile?.currency || defaultAccount.currency || 'XAF',
+      date: dto.date ? new Date(dto.date) : new Date(),
+      description: dto.notes,
+      accountId: defaultAccount.id,
+      people: [person],
+    });
+
+    return this.transactionRepository.save(transaction);
+  }
+
+  /**
+   * Get paginated transaction history for a specific contact
+   */
+  async getPersonTransactions(profileId: string, personId: string, query: QueryTransactionsDto) {
+    await this.findPersonOrThrow(profileId, personId);
+
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const skip = (page - 1) * limit;
+
+    const qb = this.transactionRepository
+      .createQueryBuilder('transaction')
+      .innerJoin('transaction.people', 'person', 'person.id = :personId', { personId })
+      .leftJoinAndSelect('transaction.account', 'account')
+      .where('transaction.profile_id = :profileId', { profileId });
+
+    if (!query.includeArchived) {
+      qb.andWhere('transaction.archived_at IS NULL');
+    }
+
+    qb.orderBy('transaction.date', 'DESC').addOrderBy('transaction.createdAt', 'DESC');
+
+    const [items, total] = await qb.skip(skip).take(limit).getManyAndCount();
+
+    return {
+      items,
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    };
+  }
+}

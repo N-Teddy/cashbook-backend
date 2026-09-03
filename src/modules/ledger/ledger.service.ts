@@ -81,7 +81,6 @@ export class LedgerService {
           TransactionType.DEBT,
           TransactionType.GIFT,
           TransactionType.CONTRIBUTION,
-          TransactionType.WRITE_OFF,
         ],
         adjType: TransactionType.ADJUSTMENT,
       })
