@@ -116,8 +116,9 @@ export class CategoriesTagsSeederService implements OnApplicationBootstrap {
     ];
 
     for (const catData of defaultCategories) {
+      if (!catData.slug) continue;
       const existing = await this.categoryRepository.findOne({
-        where: { slug: catData.slug! },
+        where: { slug: catData.slug },
         withDeleted: true,
       });
 
@@ -140,8 +141,9 @@ export class CategoriesTagsSeederService implements OnApplicationBootstrap {
     ];
 
     for (const tagData of defaultTags) {
+      if (!tagData.slug) continue;
       const existing = await this.tagRepository.findOne({
-        where: { slug: tagData.slug! },
+        where: { slug: tagData.slug },
         withDeleted: true,
       });
 

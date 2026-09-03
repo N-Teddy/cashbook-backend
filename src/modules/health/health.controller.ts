@@ -10,7 +10,7 @@ import { Public } from '../../common/decorators/public.decorator';
 export class HealthController {
   constructor(
     private dataSource: DataSource,
-    private configService: AppConfigService,
+    _configService: AppConfigService,
   ) {}
 
   @Get()

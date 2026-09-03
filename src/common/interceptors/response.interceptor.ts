@@ -1,5 +1,4 @@
 import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from '@nestjs/common';
-import { Reflector } from '@nestjs/core';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { RESPONSE_CODES, ResponseCodeKey, SuccessDefinition } from '../constants/response-codes';
@@ -24,17 +23,15 @@ interface PaginatedResponsePayload<T> {
 
 @Injectable()
 export class ResponseInterceptor<T>
-  implements NestInterceptor<T, StandardResponse<T> | PaginatedResponse<any>>
+  implements NestInterceptor<T, StandardResponse<T> | PaginatedResponse<unknown>>
 {
-  constructor(private reflector: Reflector) {}
-
   intercept(
     context: ExecutionContext,
     next: CallHandler,
-  ): Observable<StandardResponse<T> | PaginatedResponse<any>> {
+  ): Observable<StandardResponse<T> | PaginatedResponse<unknown>> {
     return next.handle().pipe(
       map((res) => {
-        const request = context.switchToHttp().getRequest<any>();
+        const request = context.switchToHttp().getRequest<{ method?: string }>();
         const httpMethod = request?.method;
         const isGet = httpMethod === 'GET';
 
@@ -51,7 +48,7 @@ export class ResponseInterceptor<T>
             messageKey: successDef.messageKey,
             message: successDef.defaultMessage,
             notificationStyle: successDef.notificationStyle || 'success',
-            silent: explicit.silent ?? (successDef as any).silent ?? isGet,
+            silent: explicit.silent ?? (successDef as { silent?: boolean }).silent ?? isGet,
             data: explicit.data,
           };
         }

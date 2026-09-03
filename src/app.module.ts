@@ -10,14 +10,19 @@ import { AccountsModule } from './modules/accounts/accounts.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { CategoriesTagsModule } from './modules/categories-tags/categories-tags.module';
 import { CollectionsModule } from './modules/collections/collections.module';
+import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { FundsModule } from './modules/funds/funds.module';
 import { HealthModule } from './modules/health/health.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { PeopleModule } from './modules/people/people.module';
 import { PlacesModule } from './modules/places/places.module';
 import { ProfilesModule } from './modules/profiles/profiles.module';
+import { ReportsModule } from './modules/reports/reports.module';
 import { SharedFundsModule } from './modules/shared-funds/shared-funds.module';
+import { SyncModule } from './modules/sync/sync.module';
+import { TemplatesModule } from './modules/templates/templates.module';
 import { TransactionsModule } from './modules/transactions/transactions.module';
+import { UploadModule } from './modules/upload/upload.module';
 
 @Module({
   imports: [
@@ -47,6 +52,11 @@ import { TransactionsModule } from './modules/transactions/transactions.module';
     PlacesModule,
     CollectionsModule,
     TransactionsModule,
+    UploadModule,
+    SyncModule,
+    DashboardModule,
+    ReportsModule,
+    TemplatesModule,
   ],
   providers: [
     {

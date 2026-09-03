@@ -227,7 +227,11 @@ export class TagsService {
   /**
    * Lists all profile shares for a specific tag owned by active profile.
    */
-  async getShares(userId: string, ownerProfileId: string, slug: string): Promise<TagShareEntity[]> {
+  async getShares(
+    _userId: string,
+    ownerProfileId: string,
+    slug: string,
+  ): Promise<TagShareEntity[]> {
     const tag = await this.tagRepository.findOne({ where: { slug } });
 
     if (!tag) {

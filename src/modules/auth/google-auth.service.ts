@@ -30,7 +30,7 @@ export class GoogleAuthService {
       });
 
       const payload = ticket.getPayload();
-      if (!payload || !payload.email) {
+      if (!payload?.email) {
         throw new CustomErrorException(RESPONSE_CODES.INVALID_CREDENTIALS, {
           message: 'Invalid Google ID Token claims.',
         });
@@ -43,10 +43,11 @@ export class GoogleAuthService {
         name: payload.name,
         picture: payload.picture,
       };
-    } catch (error: any) {
-      this.logger.error(`Google token verification failed: ${error.message}`);
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : String(error);
+      this.logger.error(`Google token verification failed: ${msg}`);
       throw new CustomErrorException(RESPONSE_CODES.INVALID_CREDENTIALS, {
-        message: `Google authentication failed: ${error.message || 'Invalid token'}`,
+        message: `Google authentication failed: ${msg || 'Invalid token'}`,
       });
     }
   }

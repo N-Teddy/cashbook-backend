@@ -162,6 +162,18 @@ export class AppConfigService {
     return this.configService.get<number>('SALT_ROUNDS_PIN', 10);
   }
 
+  get cloudinaryCloudName(): string {
+    return this.configService.get<string>('CLOUDINARY_CLOUD_NAME', '');
+  }
+
+  get cloudinaryApiKey(): string {
+    return this.configService.get<string>('CLOUDINARY_API_KEY', '');
+  }
+
+  get cloudinaryApiSecret(): string {
+    return this.configService.get<string>('CLOUDINARY_API_SECRET', '');
+  }
+
   getDocumentBuilder() {
     return new DocumentBuilder()
       .setTitle('Cashbook REST API')

@@ -67,8 +67,7 @@ export class AuthService {
   constructor(
     @InjectRepository(UserEntity)
     private readonly userRepository: Repository<UserEntity>,
-    @InjectRepository(ProfileEntity)
-    private readonly profileRepository: Repository<ProfileEntity>,
+    @InjectRepository(ProfileEntity) readonly _profileRepository: Repository<ProfileEntity>,
     @InjectRepository(RefreshTokenEntity)
     private readonly refreshTokenRepository: Repository<RefreshTokenEntity>,
     private readonly jwtService: JwtService,
@@ -114,8 +113,8 @@ export class AuthService {
         profileCompleted: false,
       });
       await this.userRepository.save(user);
-    } catch (error: any) {
-      if (error.code === '23505') {
+    } catch (error: unknown) {
+      if (error && typeof error === 'object' && 'code' in error && error.code === '23505') {
         throw new CustomErrorException(RESPONSE_CODES.USER_ALREADY_EXISTS);
       }
       throw error;
@@ -299,7 +298,7 @@ export class AuthService {
   }
 
   async refreshToken(dto: RefreshTokenDto): Promise<AuthTokens> {
-    let payload: any;
+    let payload: { sub: string; email: string; type: string };
     try {
       payload = this.jwtService.verify(dto.refreshToken, {
         secret: this.configService.jwtRefreshSecret,
@@ -486,14 +485,14 @@ export class AuthService {
     const payload = { sub: userId, email, type: 'access' };
     const accessToken = this.jwtService.sign(payload, {
       secret: this.configService.jwtSecret,
-      expiresIn: this.configService.jwtExpiration as any,
+      expiresIn: this.configService.jwtExpiration as unknown as number,
       algorithm: 'HS256',
     });
 
     const refreshPayload = { sub: userId, email, type: 'refresh' };
     const refreshToken = this.jwtService.sign(refreshPayload, {
       secret: this.configService.jwtRefreshSecret,
-      expiresIn: this.configService.jwtRefreshExpiration as any,
+      expiresIn: this.configService.jwtRefreshExpiration as unknown as number,
       algorithm: 'HS256',
     });
 

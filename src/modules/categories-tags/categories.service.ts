@@ -255,7 +255,7 @@ export class CategoriesService {
    * Lists all profile shares for a specific category owned by active profile.
    */
   async getShares(
-    userId: string,
+    _userId: string,
     ownerProfileId: string,
     slug: string,
   ): Promise<CategoryShareEntity[]> {

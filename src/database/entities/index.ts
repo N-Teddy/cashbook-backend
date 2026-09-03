@@ -14,6 +14,7 @@ export * from './shared-fund.entity';
 export * from './shared-fund-contribution.entity';
 export * from './tag.entity';
 export * from './tag-share.entity';
+export * from './template.entity';
 export * from './transaction.entity';
 export * from './transaction-split-source.entity';
 export * from './user.entity';

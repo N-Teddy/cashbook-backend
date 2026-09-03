@@ -13,6 +13,7 @@ import {
   TransactionEntity,
   TransactionSplitSourceEntity,
 } from '../../database/entities';
+import { UploadModule } from '../upload';
 import { TransactionsController } from './transactions.controller';
 import { TransactionsService } from './transactions.service';
 
@@ -31,6 +32,7 @@ import { TransactionsService } from './transactions.service';
       CategoryEntity,
       TagEntity,
     ]),
+    UploadModule,
   ],
   controllers: [TransactionsController],
   providers: [TransactionsService],

@@ -1,11 +1,11 @@
 import { HttpException, HttpStatus } from '@nestjs/common';
-import { ErrorDefinition, RESPONSE_CODES } from '../constants/response-codes';
+import { ErrorDefinition } from '../constants/response-codes';
 
 export class CustomErrorException extends HttpException {
   public readonly errorDef: ErrorDefinition;
-  public readonly details: any;
+  public readonly details: unknown;
 
-  constructor(errorDef: ErrorDefinition, details: any = null, overrideStatus?: number) {
+  constructor(errorDef: ErrorDefinition, details: unknown = null, overrideStatus?: number) {
     const status = overrideStatus || errorDef.status || HttpStatus.BAD_REQUEST;
     super(
       {

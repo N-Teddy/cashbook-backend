@@ -15,7 +15,7 @@ import { ErrorResponse } from '../interfaces/response.interface';
 interface ExceptionResponseBody {
   code?: number | string;
   message?: string | string[];
-  details?: any;
+  details?: unknown;
 }
 
 @Catch()
@@ -29,7 +29,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
 
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let errorDef: ErrorDefinition = RESPONSE_CODES.UNKNOWN_EXCEPTION;
-    let details: any = null;
+    let details: unknown = null;
     let hint: string | undefined;
     let retryAfter: number | undefined;
 
@@ -49,7 +49,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       retryAfter = 60;
     } else if (exception instanceof CustomErrorException) {
       status = exception.getStatus();
-      errorDef = (exception as any).errorDef || RESPONSE_CODES.UNKNOWN_EXCEPTION;
+      errorDef = exception.errorDef || RESPONSE_CODES.UNKNOWN_EXCEPTION;
       details = exception.details || null;
     } else if (exception instanceof HttpException) {
       status = exception.getStatus();
@@ -138,9 +138,9 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     response.status(status).json(payload);
   }
 
-  private sanitizeBody(body: any): any {
+  private sanitizeBody(body: unknown): unknown {
     if (!body || typeof body !== 'object') return body;
-    const sanitized = { ...body };
+    const sanitized = { ...(body as Record<string, unknown>) };
     const sensitiveKeys = [
       'password',
       'currentPassword',

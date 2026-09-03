@@ -7,6 +7,7 @@ import { RESPONSE_CODES } from '../../common/constants/response-codes';
 import { CustomErrorException } from '../../common/exceptions/custom-error.exception';
 import { ProfileEntity } from '../../database/entities/profile.entity';
 import { UserEntity } from '../../database/entities/user.entity';
+import { UploadService } from '../upload/upload.service';
 import { ChangePinDto } from './dto/change-pin.dto';
 import { CreateProfileDto } from './dto/create-profile.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
@@ -20,6 +21,7 @@ export class ProfilesService {
     @InjectRepository(UserEntity)
     private readonly userRepository: Repository<UserEntity>,
     private readonly configService: AppConfigService,
+    private readonly uploadService: UploadService,
   ) {}
 
   async createProfile(userId: string, dto: CreateProfileDto): Promise<ProfileEntity> {
@@ -188,5 +190,16 @@ export class ProfilesService {
     await this.profileRepository.save(profile);
 
     return { message: 'Profile PIN updated successfully.' };
+  }
+
+  async uploadAvatar(
+    userId: string,
+    profileId: string,
+    file: Express.Multer.File,
+  ): Promise<ProfileEntity> {
+    const profile = await this.findProfileById(userId, profileId);
+    const result = await this.uploadService.uploadFile(file, 'profiles/avatars');
+    profile.avatarUrl = result.url;
+    return this.profileRepository.save(profile);
   }
 }

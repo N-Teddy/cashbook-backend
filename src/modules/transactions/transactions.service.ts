@@ -16,6 +16,7 @@ import {
   TransactionEntity,
   TransactionSplitSourceEntity,
 } from '../../database/entities';
+import { UploadService } from '../upload/upload.service';
 import {
   CreateTransactionDto,
   QueryTransactionsDto,
@@ -48,6 +49,7 @@ export class TransactionsService {
     private readonly categoryRepository: Repository<CategoryEntity>,
     @InjectRepository(TagEntity)
     private readonly tagRepository: Repository<TagEntity>,
+    private readonly uploadService: UploadService,
   ) {}
 
   /**
@@ -357,11 +359,11 @@ export class TransactionsService {
     }
 
     // 4. Split Sources Validation
-    const isSplit = dto.splitSources && dto.splitSources.length > 0;
+    const splitSources = dto.splitSources ?? [];
+    const isSplit = splitSources.length > 0;
     const splitAccountsMap = new Map<string, AccountEntity>();
 
     if (isSplit) {
-      const splitSources = dto.splitSources!;
       const accountIds = splitSources.map((s) => s.accountId);
 
       // Check for duplicates
@@ -409,13 +411,15 @@ export class TransactionsService {
 
     if (isOutflow) {
       if (isSplit) {
-        for (const splitSource of dto.splitSources!) {
-          const acc = splitAccountsMap.get(splitSource.accountId)!;
-          const currentBalance = await this.getAccountBalance(profileId, acc.id);
-          if (currentBalance < splitSource.amount) {
-            throw new BadRequestException(
-              `Insufficient funds in account '${acc.name}'. Available balance: ${currentBalance}, required: ${splitSource.amount}`,
-            );
+        for (const splitSource of splitSources) {
+          const acc = splitAccountsMap.get(splitSource.accountId);
+          if (acc) {
+            const currentBalance = await this.getAccountBalance(profileId, acc.id);
+            if (currentBalance < splitSource.amount) {
+              throw new BadRequestException(
+                `Insufficient funds in account '${acc.name}'. Available balance: ${currentBalance}, required: ${splitSource.amount}`,
+              );
+            }
           }
         }
       } else {
@@ -452,7 +456,7 @@ export class TransactionsService {
 
       // Save split sources if provided
       if (isSplit) {
-        const splitEntities = dto.splitSources!.map((s) =>
+        const splitEntities = dto.splitSources?.map((s) =>
           manager.create(TransactionSplitSourceEntity, {
             transactionId: savedTransaction.id,
             accountId: s.accountId,
@@ -666,5 +670,29 @@ export class TransactionsService {
     await this.findOne(profileId, id);
     await this.transactionRepository.softDelete(id);
     return { message: 'Transaction deleted successfully' };
+  }
+
+  /**
+   * Uploads a file attachment for a transaction.
+   */
+  async uploadAttachment(
+    profileId: string,
+    transactionId: string,
+    file: Express.Multer.File,
+  ): Promise<AttachmentEntity> {
+    if (!file) {
+      throw new BadRequestException('File must be provided');
+    }
+    const transaction = await this.findOne(profileId, transactionId);
+    const uploaded = await this.uploadService.uploadFile(file, 'transactions/attachments');
+
+    const attachment = this.attachmentRepository.create({
+      transactionId: transaction.id,
+      transaction,
+      fileUrl: uploaded.url,
+      type: file.mimetype.startsWith('image/') ? 'image' : 'document',
+    });
+
+    return this.attachmentRepository.save(attachment);
   }
 }

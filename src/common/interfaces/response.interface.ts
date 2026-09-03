@@ -35,7 +35,7 @@ export interface ErrorResponsePayload {
   messageKey: string;
   severity: Severity;
   notificationStyle: NotificationStyle;
-  details?: any;
+  details?: unknown;
   hint?: string;
   retryAfter?: number;
   timestamp: string;

@@ -10,10 +10,15 @@ import {
   Patch,
   Post,
   Query,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBearerAuth,
+  ApiBody,
+  ApiConsumes,
   ApiHeader,
   ApiOperation,
   ApiParam,
@@ -23,6 +28,7 @@ import {
 import { ActiveProfile } from '../../common/decorators/active-profile.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { ProfileContextGuard } from '../../common/guards/profile-context.guard';
+import { AttachmentEntity } from '../../database/entities/attachment.entity';
 import { TransactionEntity } from '../../database/entities/transaction.entity';
 import {
   CreateTransactionDto,
@@ -91,6 +97,32 @@ export class TransactionsController {
     @Body() dto: UpdateTransactionMetadataDto,
   ): Promise<TransactionEntity> {
     return this.transactionsService.updateMetadata(profileId, id, dto);
+  }
+
+  @Post(':id/attachments')
+  @ApiOperation({ summary: 'Upload an attachment for a transaction' })
+  @ApiParam({ name: 'id', description: 'Transaction UUID', type: 'string' })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        file: {
+          type: 'string',
+          format: 'binary',
+          description: 'File to upload (image or document, max 10MB)',
+        },
+      },
+    },
+  })
+  @ApiResponse({ status: 201, description: 'Attachment uploaded successfully.' })
+  @UseInterceptors(FileInterceptor('file'))
+  async uploadAttachment(
+    @ActiveProfile() profileId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFile() file: Express.Multer.File,
+  ): Promise<AttachmentEntity> {
+    return this.transactionsService.uploadAttachment(profileId, id, file);
   }
 
   @Post(':id/archive')

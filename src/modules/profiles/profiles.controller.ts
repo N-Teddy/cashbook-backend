@@ -8,9 +8,19 @@ import {
   Param,
   Patch,
   Post,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { FileInterceptor } from '@nestjs/platform-express';
+import {
+  ApiBearerAuth,
+  ApiBody,
+  ApiConsumes,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { ProfileEntity } from '../../database/entities/profile.entity';
@@ -110,5 +120,25 @@ export class ProfilesController {
     @Body() dto: ChangePinDto,
   ): Promise<{ message: string }> {
     return this.profilesService.changePin(user.id, profileId, dto);
+  }
+
+  @Post(':id/avatar')
+  @HttpCode(HttpStatus.OK)
+  @UseInterceptors(FileInterceptor('file'))
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({ summary: 'Upload profile avatar image' })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: { file: { type: 'string', format: 'binary' } },
+    },
+  })
+  @ApiResponse({ status: 200, description: 'Avatar uploaded and profile updated.' })
+  async uploadAvatar(
+    @CurrentUser() user: UserEntity,
+    @Param('id') profileId: string,
+    @UploadedFile() file: Express.Multer.File,
+  ): Promise<ProfileEntity> {
+    return this.profilesService.uploadAvatar(user.id, profileId, file);
   }
 }

@@ -23,7 +23,7 @@ import { OtpService } from './otp.service';
       useFactory: (configService: AppConfigService) => ({
         secret: configService.jwtSecret,
         signOptions: {
-          expiresIn: configService.jwtExpiration as any,
+          expiresIn: configService.jwtExpiration as unknown as number,
           algorithm: 'HS256',
         },
       }),

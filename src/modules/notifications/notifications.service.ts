@@ -1,8 +1,8 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { Injectable, Logger } from '@nestjs/common';
-import * as fs from 'fs';
 import * as handlebars from 'handlebars';
 import * as nodemailer from 'nodemailer';
-import * as path from 'path';
 import { AppConfigService } from '../../common/config/config.service';
 import { OtpType } from '../../common/enums/otp-type.enum';
 
@@ -28,15 +28,16 @@ export class NotificationsService {
   }
 
   private getTemplate(templateName: string): handlebars.TemplateDelegate {
-    if (this.templateCache.has(templateName)) {
-      return this.templateCache.get(templateName)!;
+    const cached = this.templateCache.get(templateName);
+    if (cached) {
+      return cached;
     }
 
     const templatePath = path.join(__dirname, 'templates', `${templateName}.hbs`);
     let source: string;
     try {
       source = fs.readFileSync(templatePath, 'utf8');
-    } catch (err) {
+    } catch (_err) {
       // Fallback path check if executed from dist or src
       const altPath = path.join(
         process.cwd(),
@@ -91,11 +92,10 @@ export class NotificationsService {
       this.logger.log(
         `[NOTIFICATIONS] Sent ${templateName} OTP email to ${to} via SMTP ${this.configService.smtpHost}:${this.configService.smtpPort}`,
       );
-    } catch (error: any) {
-      this.logger.error(
-        `[NOTIFICATIONS] Failed to send email to ${to}: ${error.message}`,
-        error.stack,
-      );
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : String(error);
+      const stack = error instanceof Error ? error.stack : undefined;
+      this.logger.error(`[NOTIFICATIONS] Failed to send email to ${to}: ${msg}`, stack);
       throw error;
     }
   }

@@ -40,4 +40,8 @@ export const envValidationSchema = Joi.object({
   SALT_ROUNDS_PASSWORD: Joi.number().default(12),
   SALT_ROUNDS_OTP: Joi.number().default(10),
   SALT_ROUNDS_PIN: Joi.number().default(10),
+
+  CLOUDINARY_CLOUD_NAME: Joi.string().allow('').optional(),
+  CLOUDINARY_API_KEY: Joi.string().allow('').optional(),
+  CLOUDINARY_API_SECRET: Joi.string().allow('').optional(),
 });

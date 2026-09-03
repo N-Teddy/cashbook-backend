@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import { DEFAULT_SYNC_STATUS } from '../../common/constants/sync-status.constants';
 import { PlaceType } from '../../common/enums/place-type.enum';
 import { PlaceEntity } from '../../database/entities/place.entity';
+import { UploadService } from '../upload/upload.service';
 import { CreatePlaceDto } from './dto/create-place.dto';
 import { QueryPlacesDto } from './dto/query-places.dto';
 import { UpdatePlaceDto } from './dto/update-place.dto';
@@ -13,6 +14,7 @@ export class PlacesService {
   constructor(
     @InjectRepository(PlaceEntity)
     private readonly placeRepository: Repository<PlaceEntity>,
+    private readonly uploadService: UploadService,
   ) {}
 
   /**
@@ -117,5 +119,16 @@ export class PlacesService {
 
     await this.placeRepository.softDelete(id);
     return { message: 'Place deleted successfully' };
+  }
+
+  async uploadImage(
+    profileId: string,
+    id: string,
+    file: Express.Multer.File,
+  ): Promise<PlaceEntity> {
+    const place = await this.findOne(profileId, id);
+    const result = await this.uploadService.uploadFile(file, 'places/images');
+    place.image = result.url;
+    return this.placeRepository.save(place);
   }
 }

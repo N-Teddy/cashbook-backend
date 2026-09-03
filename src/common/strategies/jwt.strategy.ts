@@ -15,7 +15,7 @@ export interface JwtPayload {
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   constructor(
-    private readonly configService: AppConfigService,
+    readonly configService: AppConfigService,
     private readonly dataSource: DataSource,
   ) {
     super({

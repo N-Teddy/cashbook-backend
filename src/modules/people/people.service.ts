@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { DEFAULT_SYNC_STATUS } from '../../common/constants/sync-status.constants';
 import { PersonEntity } from '../../database/entities/person.entity';
+import { UploadService } from '../upload/upload.service';
 import { CreatePersonDto } from './dto/create-person.dto';
 import { QueryPeopleDto } from './dto/query-people.dto';
 import { UpdatePersonDto } from './dto/update-person.dto';
@@ -20,6 +21,7 @@ export class PeopleService {
   constructor(
     @InjectRepository(PersonEntity)
     private readonly personRepository: Repository<PersonEntity>,
+    private readonly uploadService: UploadService,
   ) {}
 
   /**
@@ -138,5 +140,16 @@ export class PeopleService {
       totalLent: 0,
       netBalance: 0,
     };
+  }
+
+  async uploadImage(
+    profileId: string,
+    id: string,
+    file: Express.Multer.File,
+  ): Promise<PersonEntity> {
+    const person = await this.findOne(profileId, id);
+    const result = await this.uploadService.uploadFile(file, 'people/avatars');
+    person.image = result.url;
+    return this.personRepository.save(person);
   }
 }

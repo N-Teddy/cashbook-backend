@@ -1,7 +1,7 @@
+import { randomInt } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
-import { randomInt } from 'crypto';
 import { MoreThan, Repository } from 'typeorm';
 import { AppConfigService } from '../../common/config/config.service';
 import { RESPONSE_CODES } from '../../common/constants/response-codes';
