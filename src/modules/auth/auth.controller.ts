@@ -1,10 +1,22 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, Res, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Post,
+  Req,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { AppConfigService } from '../../common/config/config.service';
+import { RESPONSE_CODES } from '../../common/constants/response-codes';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
+import { CustomErrorException } from '../../common/exceptions/custom-error.exception';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { UserEntity } from '../../database/entities/user.entity';
 import { AuthResponse, AuthService, AuthTokens } from './auth.service';
@@ -123,10 +135,16 @@ export class AuthController {
   @ApiOperation({ summary: 'Refresh access token using refresh token cookie or body' })
   @ApiResponse({ status: 200, description: 'New JWT access & refresh tokens issued.' })
   async refreshToken(
+    @Req() req: Request,
     @Body() dto: RefreshTokenDto,
     @Res({ passthrough: true }) res: Response,
   ): Promise<AuthTokens> {
-    const refreshTokenValue = dto.refreshToken;
+    const refreshTokenValue = dto.refreshToken || req?.cookies?.refresh_token;
+    if (!refreshTokenValue) {
+      throw new CustomErrorException(RESPONSE_CODES.UNAUTHORIZED, {
+        message: 'Refresh token missing.',
+      });
+    }
     const tokens = await this.authService.refreshToken({ refreshToken: refreshTokenValue });
     this.setAuthCookies(res, tokens);
     return tokens;

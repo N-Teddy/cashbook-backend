@@ -13,6 +13,7 @@ import { CollectionsModule } from './modules/collections/collections.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { FundsModule } from './modules/funds/funds.module';
 import { HealthModule } from './modules/health/health.module';
+import { LedgerModule } from './modules/ledger/ledger.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { PeopleModule } from './modules/people/people.module';
 import { PlacesModule } from './modules/places/places.module';
@@ -57,6 +58,7 @@ import { UploadModule } from './modules/upload/upload.module';
     DashboardModule,
     ReportsModule,
     TemplatesModule,
+    LedgerModule,
   ],
   providers: [
     {

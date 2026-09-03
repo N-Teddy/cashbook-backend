@@ -174,7 +174,7 @@ export class AuthService {
     user.lastLoginAt = new Date();
     await this.userRepository.save(user);
 
-    const tokens = await this.generateTokens(user.id, user.email);
+    const tokens = await this.generateTokens(user);
 
     const activeProfiles = user.profiles ? user.profiles.filter((p) => !p.deletedAt) : [];
     const defaultProfile = activeProfiles.find((p) => p.isDefault) || activeProfiles[0];
@@ -227,7 +227,7 @@ export class AuthService {
       await this.userRepository.save(user);
     }
 
-    const tokens = await this.generateTokens(user.id, user.email);
+    const tokens = await this.generateTokens(user);
 
     const activeProfiles = user.profiles ? user.profiles.filter((p) => !p.deletedAt) : [];
     const defaultProfile = activeProfiles.find((p) => p.isDefault) || activeProfiles[0];
@@ -265,7 +265,7 @@ export class AuthService {
     user.lastLoginAt = new Date();
     await this.userRepository.save(user);
 
-    const tokens = await this.generateTokens(user.id, user.email);
+    const tokens = await this.generateTokens(user);
 
     const activeProfiles = user.profiles ? user.profiles.filter((p) => !p.deletedAt) : [];
     const defaultProfile = activeProfiles.find((p) => p.isDefault) || activeProfiles[0];
@@ -298,9 +298,16 @@ export class AuthService {
   }
 
   async refreshToken(dto: RefreshTokenDto): Promise<AuthTokens> {
-    let payload: { sub: string; email: string; type: string };
+    if (!dto.refreshToken) {
+      throw new CustomErrorException(RESPONSE_CODES.UNAUTHORIZED, {
+        message: 'Refresh token missing.',
+      });
+    }
+
+    const tokenValue = dto.refreshToken;
+    let payload: { sub: string; email: string; tokenVersion?: number; type: string };
     try {
-      payload = this.jwtService.verify(dto.refreshToken, {
+      payload = this.jwtService.verify(tokenValue, {
         secret: this.configService.jwtRefreshSecret,
         algorithms: ['HS256'],
       });
@@ -324,7 +331,7 @@ export class AuthService {
     let matchedRecord: RefreshTokenEntity | null = null;
     for (const record of tokenRecords) {
       if (record.expiresAt >= new Date()) {
-        const isMatch = await bcrypt.compare(dto.refreshToken, record.tokenHash);
+        const isMatch = await bcrypt.compare(tokenValue, record.tokenHash);
         if (isMatch) {
           matchedRecord = record;
           break;
@@ -335,6 +342,7 @@ export class AuthService {
     if (!matchedRecord) {
       // Possible token reuse attack — revoke all tokens for safety
       await this.refreshTokenRepository.update({ userId: payload.sub }, { isRevoked: true });
+      await this.userRepository.increment({ id: payload.sub }, 'tokenVersion', 1);
       throw new CustomErrorException(RESPONSE_CODES.TOKEN_EXPIRED, {
         message: 'Refresh token invalid or already used. All sessions revoked for security.',
       });
@@ -349,7 +357,7 @@ export class AuthService {
       throw new CustomErrorException(RESPONSE_CODES.USER_NOT_FOUND);
     }
 
-    return await this.generateTokens(user.id, user.email);
+    return await this.generateTokens(user);
   }
 
   async logout(userId: string): Promise<{ message: string }> {
@@ -359,6 +367,7 @@ export class AuthService {
 
   async logoutAll(userId: string): Promise<{ message: string }> {
     await this.refreshTokenRepository.update({ userId }, { isRevoked: true });
+    await this.userRepository.increment({ id: userId }, 'tokenVersion', 1);
     return { message: 'Logged out from all devices.' };
   }
 
@@ -433,7 +442,7 @@ export class AuthService {
     user.emailVerified = true;
     await this.userRepository.save(user);
 
-    const tokens = await this.generateTokens(user.id, user.email);
+    const tokens = await this.generateTokens(user);
 
     const activeProfiles = user.profiles ? user.profiles.filter((p) => !p.deletedAt) : [];
     const defaultProfile = activeProfiles.find((p) => p.isDefault) || activeProfiles[0];
@@ -478,18 +487,28 @@ export class AuthService {
     };
   }
 
-  private async generateTokens(userId: string, email: string): Promise<AuthTokens> {
+  private async generateTokens(user: UserEntity): Promise<AuthTokens> {
     // Clean up old revoked tokens for this user
-    await this.refreshTokenRepository.delete({ userId, isRevoked: true });
+    await this.refreshTokenRepository.delete({ userId: user.id, isRevoked: true });
 
-    const payload = { sub: userId, email, type: 'access' };
+    const payload = {
+      sub: user.id,
+      email: user.email,
+      tokenVersion: user.tokenVersion,
+      type: 'access',
+    };
     const accessToken = this.jwtService.sign(payload, {
       secret: this.configService.jwtSecret,
       expiresIn: this.configService.jwtExpiration as unknown as number,
       algorithm: 'HS256',
     });
 
-    const refreshPayload = { sub: userId, email, type: 'refresh' };
+    const refreshPayload = {
+      sub: user.id,
+      email: user.email,
+      tokenVersion: user.tokenVersion,
+      type: 'refresh',
+    };
     const refreshToken = this.jwtService.sign(refreshPayload, {
       secret: this.configService.jwtRefreshSecret,
       expiresIn: this.configService.jwtRefreshExpiration as unknown as number,
@@ -501,7 +520,7 @@ export class AuthService {
     const expiresAt = new Date(Date.now() + refreshDurationMs);
 
     const refreshTokenEntity = this.refreshTokenRepository.create({
-      userId,
+      userId: user.id,
       tokenHash,
       expiresAt,
       isRevoked: false,

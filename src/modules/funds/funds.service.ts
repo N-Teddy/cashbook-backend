@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
 import { DEFAULT_SYNC_STATUS } from '../../common/constants/sync-status.constants';
 import { FundEntity } from '../../database/entities/fund.entity';
+import { LedgerService } from '../ledger/ledger.service';
 import { CreateFundDto } from './dto/create-fund.dto';
 import { FundTransferDto } from './dto/fund-transfer.dto';
 import { QueryFundsDto } from './dto/query-funds.dto';
@@ -13,6 +14,7 @@ export class FundsService {
   constructor(
     @InjectRepository(FundEntity)
     private readonly fundRepository: Repository<FundEntity>,
+    private readonly ledgerService: LedgerService,
   ) {}
 
   /**
@@ -174,7 +176,13 @@ export class FundsService {
       throw new BadRequestException('Cannot transfer funds involving archived logical funds.');
     }
 
-    // TODO: Enforce source balance check once transaction engine is integrated.
+    const sourceBalance = await this.ledgerService.getFundBalance(profileId, sourceFundId);
+    if (sourceBalance < dto.amount) {
+      throw new BadRequestException(
+        `Insufficient fund balance for transfer. Available: ${sourceBalance.toFixed(2)}, Requested: ${dto.amount.toFixed(2)}`,
+      );
+    }
+
     return {
       message: 'Purpose transfer completed successfully',
       sourceFundId: sourceFund.id,
@@ -218,7 +226,13 @@ export class FundsService {
       );
     }
 
-    // TODO: Enforce zero-balance check once ledger engine is integrated.
+    const currentBalance = await this.ledgerService.getFundBalance(profileId, id);
+    if (Math.abs(currentBalance) > 0.001) {
+      throw new BadRequestException(
+        `Cannot archive logical fund with non-zero balance (${currentBalance.toFixed(2)}). Reallocate or expense remaining balance to zero before proceeding.`,
+      );
+    }
+
     fund.archivedAt = new Date();
     return this.fundRepository.save(fund);
   }
@@ -248,7 +262,13 @@ export class FundsService {
       );
     }
 
-    // TODO: Enforce zero-balance check once ledger engine is integrated.
+    const currentBalance = await this.ledgerService.getFundBalance(profileId, id);
+    if (Math.abs(currentBalance) > 0.001) {
+      throw new BadRequestException(
+        `Cannot delete logical fund with non-zero balance (${currentBalance.toFixed(2)}). Reallocate or expense remaining balance to zero before proceeding.`,
+      );
+    }
+
     await this.fundRepository.softDelete(id);
     return { message: 'Logical fund deleted successfully' };
   }

@@ -1,20 +1,15 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { DEFAULT_SYNC_STATUS } from '../../common/constants/sync-status.constants';
 import { PersonEntity } from '../../database/entities/person.entity';
+import { LedgerService, PersonDebtSummary } from '../ledger/ledger.service';
 import { UploadService } from '../upload/upload.service';
 import { CreatePersonDto } from './dto/create-person.dto';
 import { QueryPeopleDto } from './dto/query-people.dto';
 import { UpdatePersonDto } from './dto/update-person.dto';
 
-export interface PersonDebtSummary {
-  personId: string;
-  name: string;
-  totalBorrowed: number;
-  totalLent: number;
-  netBalance: number;
-}
+export type { PersonDebtSummary };
 
 @Injectable()
 export class PeopleService {
@@ -22,6 +17,7 @@ export class PeopleService {
     @InjectRepository(PersonEntity)
     private readonly personRepository: Repository<PersonEntity>,
     private readonly uploadService: UploadService,
+    private readonly ledgerService: LedgerService,
   ) {}
 
   /**
@@ -94,9 +90,17 @@ export class PeopleService {
 
   /**
    * Archives a person.
+   * Business Rule: Zero-debt constraint - Person must have net zero balance to be archived.
    */
   async archive(profileId: string, id: string): Promise<PersonEntity> {
     const person = await this.findOne(profileId, id);
+
+    const debtSummary = await this.ledgerService.getPersonDebtSummary(profileId, id);
+    if (Math.abs(debtSummary.netBalance) > 0.001) {
+      throw new BadRequestException(
+        `Cannot archive person with active debt balance (${debtSummary.netBalance.toFixed(2)}). Settle or write off remaining debt before archiving.`,
+      );
+    }
 
     person.archivedAt = new Date();
     return this.personRepository.save(person);
@@ -114,32 +118,28 @@ export class PeopleService {
 
   /**
    * Soft deletes a person.
-   * Note: Permanent deletion is prohibited if historical transactions exist;
-   * soft deletion is safe as historical transaction links are maintained.
+   * Business Rule: Zero-debt constraint - Person must have net zero balance to be soft deleted.
    */
   async delete(profileId: string, id: string): Promise<{ message: string }> {
     await this.findOne(profileId, id);
+
+    const debtSummary = await this.ledgerService.getPersonDebtSummary(profileId, id);
+    if (Math.abs(debtSummary.netBalance) > 0.001) {
+      throw new BadRequestException(
+        `Cannot delete person with active debt balance (${debtSummary.netBalance.toFixed(2)}). Settle or write off remaining debt before deleting.`,
+      );
+    }
 
     await this.personRepository.softDelete(id);
     return { message: 'Person deleted successfully' };
   }
 
   /**
-   * Calculates dynamic net debt balance summary for a person.
-   * Gift Neutrality Rule: Gifts exert zero impact on net debt balance.
+   * Calculates dynamic net debt balance summary for a person via Ledger Engine.
+   * Enforces Gift Neutrality and Write-off tracking.
    */
   async getDebtSummary(profileId: string, id: string): Promise<PersonDebtSummary> {
-    const person = await this.findOne(profileId, id);
-
-    // Dynamic debt calculations will aggregate debt transactions (Borrow, Lend, Repay)
-    // when ledger engine is integrated. For now, return zeroed summary structure.
-    return {
-      personId: person.id,
-      name: person.name,
-      totalBorrowed: 0,
-      totalLent: 0,
-      netBalance: 0,
-    };
+    return this.ledgerService.getPersonDebtSummary(profileId, id);
   }
 
   async uploadImage(

@@ -8,6 +8,7 @@ import {
   PersonEntity,
   TransactionEntity,
 } from '../../database/entities';
+import { LedgerService } from '../ledger/ledger.service';
 
 @Injectable()
 export class DashboardService {
@@ -18,11 +19,13 @@ export class DashboardService {
     private readonly transactionRepository: Repository<TransactionEntity>,
     @InjectRepository(FundEntity)
     private readonly fundRepository: Repository<FundEntity>,
-    @InjectRepository(PersonEntity) readonly _personRepository: Repository<PersonEntity>,
+    @InjectRepository(PersonEntity)
+    private readonly personRepository: Repository<PersonEntity>,
+    private readonly ledgerService: LedgerService,
   ) {}
 
   /**
-   * Derives dynamic dashboard financial summary metrics from immutable transactions.
+   * Derives dynamic dashboard financial summary metrics from immutable transactions via the Ledger engine.
    */
   async getSummary(profileId: string) {
     const accounts = await this.accountRepository.find({
@@ -35,88 +38,81 @@ export class DashboardService {
       order: { name: 'ASC' },
     });
 
-    const transactions = await this.transactionRepository.find({
+    const people = await this.personRepository.find({
       where: { profileId, archivedAt: IsNull() },
+    });
+
+    const recentTransactions = await this.transactionRepository.find({
+      where: { profileId, archivedAt: IsNull(), isReversed: false },
       relations: { account: true, fund: true, category: true, place: true },
       order: { date: 'DESC', createdAt: 'DESC' },
+      take: 5,
     });
 
-    // 1. Account balances
-    const accountBalances = new Map<string, number>();
-    accounts.forEach((acc) => {
-      accountBalances.set(acc.id, 0);
-    });
+    // 1. Account balances via Ledger Engine
+    const accountsWithBalances = await Promise.all(
+      accounts.map(async (acc) => {
+        const balance = await this.ledgerService.getAccountBalance(profileId, acc.id);
+        return {
+          ...acc,
+          currentBalance: balance,
+        };
+      }),
+    );
 
-    // 2. Fund balances
-    const fundBalances = new Map<string, number>();
-    funds.forEach((fund) => {
-      fundBalances.set(fund.id, 0);
-    });
+    // 2. Fund balances via Ledger Engine
+    const fundsWithBalances = await Promise.all(
+      funds.map(async (fund) => {
+        const balance = await this.ledgerService.getFundBalance(profileId, fund.id);
+        return {
+          ...fund,
+          currentBalance: balance,
+        };
+      }),
+    );
 
-    let totalIncomeThisMonth = 0;
-    let totalExpenseThisMonth = 0;
+    // 3. Outstanding Debts via Ledger Engine (Gift Neutral & Write-Off Aware)
+    let totalOwedToMe = 0; // Receivables (contacts owe user)
+    let totalIOwe = 0; // Payables (user owes contacts)
 
+    await Promise.all(
+      people.map(async (person) => {
+        const debtSummary = await this.ledgerService.getPersonDebtSummary(profileId, person.id);
+        if (debtSummary.netBalance > 0) {
+          totalOwedToMe += debtSummary.netBalance;
+        } else if (debtSummary.netBalance < 0) {
+          totalIOwe += Math.abs(debtSummary.netBalance);
+        }
+      }),
+    );
+
+    // 4. Monthly Flow Metrics
     const now = new Date();
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
     const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
 
-    let totalOwedToMe = 0; // Receivables
-    let totalIOwe = 0; // Payables
+    const monthlyTransactions = await this.transactionRepository
+      .createQueryBuilder('t')
+      .where('t.profile_id = :profileId', { profileId })
+      .andWhere('t.archived_at IS NULL')
+      .andWhere('t.is_reversed = false')
+      .andWhere('t.date >= :startOfMonth AND t.date <= :endOfMonth', {
+        startOfMonth: startOfMonth.toISOString().substring(0, 10),
+        endOfMonth: endOfMonth.toISOString().substring(0, 10),
+      })
+      .getMany();
 
-    transactions.forEach((tx) => {
+    let totalIncomeThisMonth = 0;
+    let totalExpenseThisMonth = 0;
+
+    monthlyTransactions.forEach((tx) => {
       const amount = Number(tx.amount) || 0;
-      const txDate = new Date(tx.date);
-
-      // Account Balance Impact
-      if (tx.accountId && accountBalances.has(tx.accountId)) {
-        const current = accountBalances.get(tx.accountId) || 0;
-        if (tx.type === TransactionType.INCOME || tx.type === TransactionType.ADJUSTMENT) {
-          accountBalances.set(tx.accountId, current + amount);
-        } else if (tx.type === TransactionType.EXPENSE) {
-          accountBalances.set(tx.accountId, current - amount);
-        } else if (tx.type === TransactionType.TRANSFER) {
-          accountBalances.set(tx.accountId, current - amount);
-        }
-      }
-
-      // Fund Balance Impact
-      if (tx.fundId && fundBalances.has(tx.fundId)) {
-        const current = fundBalances.get(tx.fundId) || 0;
-        if (tx.type === TransactionType.CONTRIBUTION || tx.type === TransactionType.INCOME) {
-          fundBalances.set(tx.fundId, current + amount);
-        } else if (tx.type === TransactionType.EXPENSE) {
-          fundBalances.set(tx.fundId, current - amount);
-        }
-      }
-
-      // Monthly Flow
-      if (txDate >= startOfMonth && txDate <= endOfMonth) {
-        if (tx.type === TransactionType.INCOME) {
-          totalIncomeThisMonth += amount;
-        } else if (tx.type === TransactionType.EXPENSE) {
-          totalExpenseThisMonth += amount;
-        }
-      }
-
-      // Debt tracking
-      if (tx.type === TransactionType.DEBT) {
-        if (amount > 0) {
-          totalOwedToMe += amount;
-        } else {
-          totalIOwe += Math.abs(amount);
-        }
+      if (tx.type === TransactionType.INCOME) {
+        totalIncomeThisMonth += amount;
+      } else if (tx.type === TransactionType.EXPENSE) {
+        totalExpenseThisMonth += amount;
       }
     });
-
-    const accountsWithBalances = accounts.map((acc) => ({
-      ...acc,
-      currentBalance: accountBalances.get(acc.id) || 0,
-    }));
-
-    const fundsWithBalances = funds.map((f) => ({
-      ...f,
-      currentBalance: fundBalances.get(f.id) || 0,
-    }));
 
     const cashAvailable = accountsWithBalances.reduce((sum, acc) => sum + acc.currentBalance, 0);
     const managedMoney = fundsWithBalances.reduce((sum, f) => sum + f.currentBalance, 0);
@@ -138,7 +134,7 @@ export class DashboardService {
       },
       accounts: accountsWithBalances,
       funds: fundsWithBalances,
-      recentTransactions: transactions.slice(0, 5),
+      recentTransactions,
     };
   }
 }

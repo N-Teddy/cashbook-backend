@@ -118,7 +118,20 @@ export class SyncService {
       }
 
       if (changes.transactions && changes.transactions.length > 0) {
-        for (const item of changes.transactions) {
+        const baseTransactions = changes.transactions.filter((t) => !t.reversesTransactionId);
+        const reversalTransactions = changes.transactions.filter((t) => !!t.reversesTransactionId);
+
+        for (const item of baseTransactions) {
+          const entity = queryRunner.manager.create(TransactionEntity, {
+            ...item,
+            profileId,
+            syncStatus: 'synced',
+          });
+          await queryRunner.manager.save(TransactionEntity, entity);
+          processedCount++;
+        }
+
+        for (const item of reversalTransactions) {
           const entity = queryRunner.manager.create(TransactionEntity, {
             ...item,
             profileId,

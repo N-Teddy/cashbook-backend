@@ -6,11 +6,15 @@ import {
   PersonEntity,
   TransactionEntity,
 } from '../../database/entities';
+import { LedgerModule } from '../ledger/ledger.module';
 import { DashboardController } from './dashboard.controller';
 import { DashboardService } from './dashboard.service';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([AccountEntity, TransactionEntity, FundEntity, PersonEntity])],
+  imports: [
+    TypeOrmModule.forFeature([AccountEntity, TransactionEntity, FundEntity, PersonEntity]),
+    LedgerModule,
+  ],
   controllers: [DashboardController],
   providers: [DashboardService],
   exports: [DashboardService],

@@ -6,4 +6,5 @@ export enum TransactionType {
   GIFT = 'gift',
   CONTRIBUTION = 'contribution',
   ADJUSTMENT = 'adjustment',
+  WRITE_OFF = 'write_off',
 }

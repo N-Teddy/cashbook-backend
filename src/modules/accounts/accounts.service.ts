@@ -4,6 +4,7 @@ import { IsNull, Repository } from 'typeorm';
 import { DEFAULT_SYNC_STATUS } from '../../common/constants/sync-status.constants';
 import { AccountEntity } from '../../database/entities/account.entity';
 import { ProfileEntity } from '../../database/entities/profile.entity';
+import { LedgerService } from '../ledger/ledger.service';
 import { CreateAccountDto } from './dto/create-account.dto';
 import { QueryAccountsDto } from './dto/query-accounts.dto';
 import { UpdateAccountDto } from './dto/update-account.dto';
@@ -15,6 +16,7 @@ export class AccountsService {
     private readonly accountRepository: Repository<AccountEntity>,
     @InjectRepository(ProfileEntity)
     private readonly profileRepository: Repository<ProfileEntity>,
+    private readonly ledgerService: LedgerService,
   ) {}
 
   /**
@@ -186,7 +188,13 @@ export class AccountsService {
       );
     }
 
-    // TODO: Enforce zero-balance constraint once ledger engine is integrated.
+    const currentBalance = await this.ledgerService.getAccountBalance(profileId, id);
+    if (Math.abs(currentBalance) > 0.001) {
+      throw new BadRequestException(
+        `Cannot archive account with non-zero balance (${currentBalance.toFixed(2)}). Transfer or adjust remaining funds to zero before proceeding.`,
+      );
+    }
+
     account.archivedAt = new Date();
     return this.accountRepository.save(account);
   }
@@ -216,7 +224,13 @@ export class AccountsService {
       );
     }
 
-    // TODO: Enforce zero-balance constraint once ledger engine is integrated.
+    const currentBalance = await this.ledgerService.getAccountBalance(profileId, id);
+    if (Math.abs(currentBalance) > 0.001) {
+      throw new BadRequestException(
+        `Cannot delete account with non-zero balance (${currentBalance.toFixed(2)}). Transfer or adjust remaining funds to zero before proceeding.`,
+      );
+    }
+
     await this.accountRepository.softDelete(id);
     return { message: 'Account deleted successfully' };
   }
