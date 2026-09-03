@@ -2,7 +2,8 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
 import { DEFAULT_SYNC_STATUS } from '../../common/constants/sync-status.constants';
-import { FundEntity } from '../../database/entities/fund.entity';
+import { TransactionType } from '../../common/enums/transaction-type.enum';
+import { AccountEntity, FundEntity, TransactionEntity } from '../../database/entities';
 import { LedgerService } from '../ledger/ledger.service';
 import { CreateFundDto } from './dto/create-fund.dto';
 import { FundTransferDto } from './dto/fund-transfer.dto';
@@ -58,6 +59,7 @@ export class FundsService {
    * Business Rules:
    * 1. If it is the first logical fund, it automatically becomes default.
    * 2. Auto-swaps existing default fund if isDefault is specified as true.
+   * 3. Optional initial funding: If initialAmount > 0 is specified, transfers/allocates capital from sourceAccountId (and optional sourceFundId).
    */
   async create(profileId: string, dto: CreateFundDto): Promise<FundEntity> {
     return this.fundRepository.manager.transaction(async (manager) => {
@@ -85,7 +87,102 @@ export class FundsService {
         syncStatus: DEFAULT_SYNC_STATUS,
       });
 
-      return manager.save(fund);
+      const savedFund = await manager.save(fund);
+
+      // Handle optional initial funding
+      if (dto.initialAmount !== undefined && dto.initialAmount > 0) {
+        if (!dto.sourceAccountId) {
+          throw new BadRequestException(
+            'sourceAccountId is required when initialAmount is specified',
+          );
+        }
+
+        const sourceAccount = await manager.findOne(AccountEntity, {
+          where: { id: dto.sourceAccountId, profileId, archivedAt: IsNull() },
+        });
+
+        if (!sourceAccount) {
+          throw new NotFoundException(
+            `Source account with ID '${dto.sourceAccountId}' not found or is archived`,
+          );
+        }
+
+        if (dto.sourceFundId) {
+          const sourceFund = await manager.findOne(FundEntity, {
+            where: { id: dto.sourceFundId, profileId, archivedAt: IsNull() },
+          });
+
+          if (!sourceFund) {
+            throw new NotFoundException(
+              `Source fund with ID '${dto.sourceFundId}' not found or is archived`,
+            );
+          }
+
+          const fundBalanceInSourceAccount = await this.ledgerService.getFundBalanceInAccount(
+            profileId,
+            sourceFund.id,
+            sourceAccount.id,
+          );
+
+          if (fundBalanceInSourceAccount < dto.initialAmount) {
+            throw new BadRequestException(
+              `Insufficient fund balance in source account. Fund '${sourceFund.name}' has ${fundBalanceInSourceAccount} ${sourceAccount.currency} in account '${sourceAccount.name}', but requested ${dto.initialAmount}`,
+            );
+          }
+
+          const outflow = manager.create(TransactionEntity, {
+            profileId,
+            accountId: sourceAccount.id,
+            fundId: sourceFund.id,
+            type: TransactionType.TRANSFER,
+            amount: dto.initialAmount,
+            currency: sourceAccount.currency,
+            date: new Date(),
+            description: `Initial funding transfer from '${sourceFund.name}' to '${savedFund.name}'`,
+            syncStatus: 'synced',
+          });
+          await manager.save(outflow);
+
+          const inflow = manager.create(TransactionEntity, {
+            profileId,
+            accountId: sourceAccount.id,
+            fundId: savedFund.id,
+            type: TransactionType.CONTRIBUTION,
+            amount: dto.initialAmount,
+            currency: sourceAccount.currency,
+            date: new Date(),
+            description: `Initial funding transfer from '${sourceFund.name}' to '${savedFund.name}'`,
+            syncStatus: 'synced',
+          });
+          await manager.save(inflow);
+        } else {
+          const sourceAccountBalance = await this.ledgerService.getAccountBalance(
+            profileId,
+            sourceAccount.id,
+          );
+
+          if (sourceAccountBalance < dto.initialAmount) {
+            throw new BadRequestException(
+              `Insufficient balance in source account '${sourceAccount.name}' (${sourceAccountBalance} ${sourceAccount.currency})`,
+            );
+          }
+
+          const contribution = manager.create(TransactionEntity, {
+            profileId,
+            accountId: sourceAccount.id,
+            fundId: savedFund.id,
+            type: TransactionType.CONTRIBUTION,
+            amount: dto.initialAmount,
+            currency: sourceAccount.currency,
+            date: new Date(),
+            description: `Initial capital allocation for fund '${savedFund.name}'`,
+            syncStatus: 'synced',
+          });
+          await manager.save(contribution);
+        }
+      }
+
+      return savedFund;
     });
   }
 

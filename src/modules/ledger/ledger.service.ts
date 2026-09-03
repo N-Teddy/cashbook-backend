@@ -107,7 +107,7 @@ export class LedgerService {
 
   /**
    * Derives the dynamic net balance of a logical fund bucket.
-   * Incorporates contributions, incomes, and fund transfers.
+   * Incorporates contributions, incomes, fund transfers, and adjustments.
    */
   async getFundBalance(profileId: string, fundId: string): Promise<number> {
     const fundInflowsResult = await this.transactionRepository
@@ -118,8 +118,9 @@ export class LedgerService {
       .andWhere('t.is_reversed = false')
       .andWhere('t.reverses_transaction_id IS NULL')
       .andWhere('t.archived_at IS NULL')
-      .andWhere('t.type IN (:...inflowTypes)', {
+      .andWhere('(t.type IN (:...inflowTypes) OR (t.type = :adjType AND t.amount > 0))', {
         inflowTypes: [TransactionType.CONTRIBUTION, TransactionType.INCOME],
+        adjType: TransactionType.ADJUSTMENT,
       })
       .getRawOne();
 
@@ -133,8 +134,54 @@ export class LedgerService {
       .andWhere('t.is_reversed = false')
       .andWhere('t.reverses_transaction_id IS NULL')
       .andWhere('t.archived_at IS NULL')
-      .andWhere('t.type IN (:...outflowTypes)', {
+      .andWhere('(t.type IN (:...outflowTypes) OR (t.type = :adjType AND t.amount < 0))', {
         outflowTypes: [TransactionType.EXPENSE, TransactionType.TRANSFER],
+        adjType: TransactionType.ADJUSTMENT,
+      })
+      .getRawOne();
+
+    const fundOutflows = parseFloat(fundOutflowsResult?.sum || '0');
+
+    return fundInflows - fundOutflows;
+  }
+
+  /**
+   * Derives the dynamic net balance of a logical fund bucket within a specific physical account.
+   */
+  async getFundBalanceInAccount(
+    profileId: string,
+    fundId: string,
+    accountId: string,
+  ): Promise<number> {
+    const fundInflowsResult = await this.transactionRepository
+      .createQueryBuilder('t')
+      .select('COALESCE(SUM(t.amount), 0)', 'sum')
+      .where('t.profile_id = :profileId', { profileId })
+      .andWhere('t.fund_id = :fundId', { fundId })
+      .andWhere('t.account_id = :accountId', { accountId })
+      .andWhere('t.is_reversed = false')
+      .andWhere('t.reverses_transaction_id IS NULL')
+      .andWhere('t.archived_at IS NULL')
+      .andWhere('(t.type IN (:...inflowTypes) OR (t.type = :adjType AND t.amount > 0))', {
+        inflowTypes: [TransactionType.CONTRIBUTION, TransactionType.INCOME],
+        adjType: TransactionType.ADJUSTMENT,
+      })
+      .getRawOne();
+
+    const fundInflows = parseFloat(fundInflowsResult?.sum || '0');
+
+    const fundOutflowsResult = await this.transactionRepository
+      .createQueryBuilder('t')
+      .select('COALESCE(SUM(t.amount), 0)', 'sum')
+      .where('t.profile_id = :profileId', { profileId })
+      .andWhere('t.fund_id = :fundId', { fundId })
+      .andWhere('t.account_id = :accountId', { accountId })
+      .andWhere('t.is_reversed = false')
+      .andWhere('t.reverses_transaction_id IS NULL')
+      .andWhere('t.archived_at IS NULL')
+      .andWhere('(t.type IN (:...outflowTypes) OR (t.type = :adjType AND t.amount < 0))', {
+        outflowTypes: [TransactionType.EXPENSE, TransactionType.TRANSFER],
+        adjType: TransactionType.ADJUSTMENT,
       })
       .getRawOne();
 

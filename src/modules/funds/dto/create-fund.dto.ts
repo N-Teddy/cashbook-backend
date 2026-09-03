@@ -7,6 +7,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
   Min,
 } from 'class-validator';
@@ -65,4 +66,29 @@ export class CreateFundDto {
   @IsOptional()
   @MaxLength(500)
   notes?: string;
+
+  @ApiPropertyOptional({
+    example: 500,
+    description: 'Initial starting amount for the fund',
+  })
+  @IsNumber()
+  @Min(0.01)
+  @IsOptional()
+  initialAmount?: number;
+
+  @ApiPropertyOptional({
+    example: '123e4567-e89b-12d3-a456-426614174000',
+    description: 'Source physical account UUID for initial amount',
+  })
+  @IsUUID()
+  @IsOptional()
+  sourceAccountId?: string;
+
+  @ApiPropertyOptional({
+    example: '123e4567-e89b-12d3-a456-426614174001',
+    description: 'Source logical fund UUID to reallocate initial amount from',
+  })
+  @IsUUID()
+  @IsOptional()
+  sourceFundId?: string;
 }
