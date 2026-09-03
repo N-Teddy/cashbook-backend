@@ -24,12 +24,9 @@ import { ActiveProfile } from '../../common/decorators/active-profile.decorator'
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { ProfileContextGuard } from '../../common/guards/profile-context.guard';
 import { SharedFundEntity } from '../../database/entities/shared-fund.entity';
-import { SharedFundContributionEntity } from '../../database/entities/shared-fund-contribution.entity';
-import { CreateContributionDto } from './dto/create-contribution.dto';
 import { CreateSharedFundDto } from './dto/create-shared-fund.dto';
 import { PromoteContributorDto } from './dto/promote-contributor.dto';
 import { QuerySharedFundsDto } from './dto/query-shared-funds.dto';
-import { RecordWithdrawalDto } from './dto/record-withdrawal.dto';
 import { UpdateContributorNameDto } from './dto/update-contributor-name.dto';
 import { UpdateSharedFundDto } from './dto/update-shared-fund.dto';
 import { SharedFundsService } from './shared-funds.service';
@@ -91,17 +88,6 @@ export class SharedFundsController {
     return this.sharedFundsService.update(profileId, id, dto);
   }
 
-  @Post(':id/contributions')
-  @ApiOperation({ summary: 'Record a contribution to an open shared fund' })
-  @ApiResponse({ status: 201, description: 'Contribution recorded successfully' })
-  async addContribution(
-    @ActiveProfile() profileId: string,
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: CreateContributionDto,
-  ): Promise<SharedFundContributionEntity> {
-    return this.sharedFundsService.addContribution(profileId, id, dto);
-  }
-
   @Patch(':id/contributor-name')
   @ApiOperation({
     summary: 'Update display name for all temporary contribution records under a given name',
@@ -127,19 +113,6 @@ export class SharedFundsController {
     @Body() dto: PromoteContributorDto,
   ): Promise<{ message: string; promotedCount: number }> {
     return this.sharedFundsService.promoteContributor(profileId, id, dto);
-  }
-
-  @Post(':id/withdrawals')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Record a withdrawal or expense from shared fund' })
-  @ApiParam({ name: 'id', description: 'Shared Fund UUID', type: 'string' })
-  @ApiResponse({ status: 200, description: 'Withdrawal recorded successfully' })
-  async recordWithdrawal(
-    @ActiveProfile() profileId: string,
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: RecordWithdrawalDto,
-  ): Promise<{ message: string; sharedFundId: string; amount: number }> {
-    return this.sharedFundsService.recordWithdrawal(profileId, id, dto);
   }
 
   @Post(':id/cancel')

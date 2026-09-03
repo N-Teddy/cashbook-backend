@@ -5,13 +5,15 @@ import { SharedFundEntity } from '../../database/entities/shared-fund.entity';
 import { SharedFundContributionEntity } from '../../database/entities/shared-fund-contribution.entity';
 import { SharedFundsController } from './shared-funds.controller';
 import { SharedFundsService } from './shared-funds.service';
+import { SharedFundsTransactionsController } from './shared-funds-transactions.controller';
+import { SharedFundsTransactionsService } from './shared-funds-transactions.service';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([SharedFundEntity, SharedFundContributionEntity, ProfileEntity]),
   ],
-  controllers: [SharedFundsController],
-  providers: [SharedFundsService],
-  exports: [SharedFundsService],
+  controllers: [SharedFundsController, SharedFundsTransactionsController],
+  providers: [SharedFundsService, SharedFundsTransactionsService],
+  exports: [SharedFundsService, SharedFundsTransactionsService],
 })
 export class SharedFundsModule {}
