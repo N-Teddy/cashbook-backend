@@ -307,8 +307,6 @@ export class FundsTransactionsService {
 
     const page = Math.max(1, query.page || 1);
     const limit = Math.max(1, Math.min(100, query.limit || 20));
-    const skip = (page - 1) * limit;
-
     const totalBalance = await this.ledgerService.getFundBalance(profileId, fund.id);
 
     // Compute physical account allocation breakdown for this fund
@@ -369,7 +367,7 @@ export class FundsTransactionsService {
       relations: { account: true, people: true },
       order: { date: 'DESC', createdAt: 'DESC' },
       take: limit,
-      skip,
+      skip: (page - 1) * limit,
     });
 
     return {

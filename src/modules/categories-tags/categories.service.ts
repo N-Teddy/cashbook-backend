@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
+import { generateSlug } from '../../common/utils/slug.util';
 import { CategoryEntity } from '../../database/entities/category.entity';
 import { CategoryShareEntity } from '../../database/entities/category-share.entity';
 import { ProfileEntity } from '../../database/entities/profile.entity';
@@ -25,21 +26,6 @@ export class CategoriesService {
     @InjectRepository(ProfileEntity)
     private readonly profileRepository: Repository<ProfileEntity>,
   ) {}
-
-  /**
-   * Generates a unique, deterministic slug for a user custom category.
-   * System default slugs are simple strings (e.g., 'food').
-   * Custom categories use slugified name concatenated with active profile ID.
-   */
-  private generateSlug(name: string, profileId: string): string {
-    const baseSlug = name
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9]+/g, '_')
-      .replace(/^_+|_+$/g, '');
-    const cleanBase = baseSlug || 'category';
-    return `${cleanBase}_${profileId}`;
-  }
 
   /**
    * Retrieves categories accessible by the active profile:
@@ -89,7 +75,7 @@ export class CategoriesService {
    * Creates a new custom category for active profile space.
    */
   async create(profileId: string, dto: CreateCategoryDto): Promise<CategoryEntity> {
-    const slug = this.generateSlug(dto.name, profileId);
+    const slug = generateSlug(dto.name, profileId);
 
     const existing = await this.categoryRepository.findOne({
       where: { slug },
@@ -202,7 +188,7 @@ export class CategoriesService {
 
     const sharesToCreate: CategoryShareEntity[] = [];
     for (const targetProfile of validProfiles) {
-      const targetSlug = this.generateSlug(category.name, targetProfile.id);
+      const targetSlug = generateSlug(category.name, targetProfile.id);
 
       // Clone category into target profile space if it does not already exist
       const existingTargetCategory = await this.categoryRepository.findOne({

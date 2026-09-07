@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
+import { generateSlug } from '../../common/utils/slug.util';
 import { ProfileEntity } from '../../database/entities/profile.entity';
 import { TagEntity } from '../../database/entities/tag.entity';
 import { TagShareEntity } from '../../database/entities/tag-share.entity';
@@ -25,21 +26,6 @@ export class TagsService {
     @InjectRepository(ProfileEntity)
     private readonly profileRepository: Repository<ProfileEntity>,
   ) {}
-
-  /**
-   * Generates a unique, deterministic slug for a user custom tag.
-   * System default tags are simple lowercased strings (e.g., 'family').
-   * Custom tags use slugified name concatenated with active profile ID.
-   */
-  private generateSlug(name: string, profileId: string): string {
-    const baseSlug = name
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9]+/g, '_')
-      .replace(/^_+|_+$/g, '');
-    const cleanBase = baseSlug || 'tag';
-    return `${cleanBase}_${profileId}`;
-  }
 
   /**
    * Retrieves tags accessible by active profile:
@@ -83,7 +69,7 @@ export class TagsService {
    * Creates a new custom tag for active profile space.
    */
   async create(profileId: string, dto: CreateTagDto): Promise<TagEntity> {
-    const slug = this.generateSlug(dto.name, profileId);
+    const slug = generateSlug(dto.name, profileId);
 
     const existing = await this.tagRepository.findOne({
       where: { slug },
@@ -181,7 +167,7 @@ export class TagsService {
 
     const sharesToCreate: TagShareEntity[] = [];
     for (const targetProfile of validProfiles) {
-      const targetSlug = this.generateSlug(tag.name, targetProfile.id);
+      const targetSlug = generateSlug(tag.name, targetProfile.id);
 
       // Clone tag into target profile space if it does not already exist
       const existingTargetTag = await this.tagRepository.findOne({

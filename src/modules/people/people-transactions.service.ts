@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { GiftDirection, RepaymentDirection, TransactionType } from '../../common/enums';
+import { applyPagination } from '../../common/utils/pagination.util';
 import {
   AccountEntity,
   PersonEntity,
@@ -249,7 +250,6 @@ export class PeopleTransactionsService {
 
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
-    const skip = (page - 1) * limit;
 
     const qb = this.transactionRepository
       .createQueryBuilder('transaction')
@@ -263,7 +263,8 @@ export class PeopleTransactionsService {
 
     qb.orderBy('transaction.date', 'DESC').addOrderBy('transaction.createdAt', 'DESC');
 
-    const [items, total] = await qb.skip(skip).take(limit).getManyAndCount();
+    applyPagination(qb, { page, limit });
+    const [items, total] = await qb.getManyAndCount();
 
     return {
       items,

@@ -1,13 +1,11 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
-import { IsBoolean, IsEnum, IsOptional } from 'class-validator';
+import { IsEnum, IsOptional } from 'class-validator';
+import { IsOptionalBoolean } from '../../../common/decorators/is-boolean-transform.decorator';
 import { FundType } from '../../../common/enums/fund-type.enum';
 
 export class QueryFundsDto {
   @ApiPropertyOptional({ example: false, description: 'Include archived funds in response' })
-  @IsOptional()
-  @Transform(({ value }) => value === 'true' || value === true)
-  @IsBoolean()
+  @IsOptionalBoolean()
   includeArchived?: boolean;
 
   @ApiPropertyOptional({ enum: FundType, description: 'Filter by logical fund type' })

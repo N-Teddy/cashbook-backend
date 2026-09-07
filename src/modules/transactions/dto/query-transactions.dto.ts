@@ -1,7 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform, Type } from 'class-transformer';
+import { Type } from 'class-transformer';
 import {
-  IsBoolean,
   IsDateString,
   IsEnum,
   IsInt,
@@ -11,6 +10,7 @@ import {
   Max,
   Min,
 } from 'class-validator';
+import { IsOptionalBoolean } from '../../../common/decorators/is-boolean-transform.decorator';
 import { TransactionType } from '../../../common/enums/transaction-type.enum';
 
 export class QueryTransactionsDto {
@@ -60,15 +60,11 @@ export class QueryTransactionsDto {
   endDate?: string;
 
   @ApiPropertyOptional({ description: 'Filter by reversal status' })
-  @Transform(({ value }) => value === 'true' || value === true)
-  @IsBoolean()
-  @IsOptional()
+  @IsOptionalBoolean()
   isReversed?: boolean;
 
   @ApiPropertyOptional({ description: 'Include archived transactions' })
-  @Transform(({ value }) => value === 'true' || value === true)
-  @IsBoolean()
-  @IsOptional()
+  @IsOptionalBoolean()
   includeArchived?: boolean;
 
   @ApiPropertyOptional({ description: 'Page number (default: 1)', default: 1 })

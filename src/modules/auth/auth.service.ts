@@ -7,6 +7,8 @@ import { AppConfigService } from '../../common/config/config.service';
 import { RESPONSE_CODES } from '../../common/constants/response-codes';
 import { OtpType } from '../../common/enums/otp-type.enum';
 import { CustomErrorException } from '../../common/exceptions/custom-error.exception';
+import { AuthResponse, AuthTokens } from '../../common/interfaces/auth.interface';
+import { parseDurationToMs } from '../../common/utils/time.util';
 import { ProfileEntity } from '../../database/entities/profile.entity';
 import { RefreshTokenEntity } from '../../database/entities/refresh-token.entity';
 import { UserEntity } from '../../database/entities/user.entity';
@@ -22,45 +24,6 @@ import { ResetPasswordDto } from './dto/reset-password.dto';
 import { VerifyOtpDto } from './dto/verify-otp.dto';
 import { GoogleAuthService } from './google-auth.service';
 import { OtpService } from './otp.service';
-
-export interface AuthTokens {
-  accessToken: string;
-  refreshToken: string;
-}
-
-export interface AuthResponse {
-  user: {
-    id: string;
-    email: string;
-    providers: string[];
-    emailVerified: boolean;
-    profileCompleted: boolean;
-  };
-  tokens?: AuthTokens;
-  hasProfiles: boolean;
-  hasAccounts?: boolean;
-  defaultProfileId?: string;
-  requiresOtp?: boolean;
-}
-
-function parseDurationToMs(durationStr: string): number {
-  const match = durationStr.match(/^(\d+)([smhd])$/);
-  if (!match) return 30 * 24 * 60 * 60 * 1000;
-  const value = parseInt(match[1], 10);
-  const unit = match[2];
-  switch (unit) {
-    case 's':
-      return value * 1000;
-    case 'm':
-      return value * 60 * 1000;
-    case 'h':
-      return value * 60 * 60 * 1000;
-    case 'd':
-      return value * 24 * 60 * 60 * 1000;
-    default:
-      return value * 1000;
-  }
-}
 
 @Injectable()
 export class AuthService {
