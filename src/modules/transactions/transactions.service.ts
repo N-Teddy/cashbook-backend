@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, Repository } from 'typeorm';
 import { DEFAULT_SYNC_STATUS } from '../../common/constants/sync-status.constants';
 import { TransactionType } from '../../common/enums/transaction-type.enum';
+import { applyPagination } from '../../common/utils/pagination.util';
 import {
   AccountEntity,
   AttachmentEntity,
@@ -58,7 +59,6 @@ export class TransactionsService {
   async findAll(profileId: string, query: QueryTransactionsDto) {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
-    const skip = (page - 1) * limit;
 
     const qb = this.transactionRepository
       .createQueryBuilder('transaction')
@@ -134,7 +134,7 @@ export class TransactionsService {
 
     qb.orderBy('transaction.date', 'DESC').addOrderBy('transaction.created_at', 'DESC');
 
-    qb.skip(skip).take(limit);
+    applyPagination(qb, { page, limit });
 
     const [data, total] = await qb.getManyAndCount();
     const totalPages = Math.ceil(total / limit);

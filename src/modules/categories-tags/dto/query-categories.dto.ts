@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
-import { IsBoolean, IsEnum, IsOptional } from 'class-validator';
+import { IsEnum, IsOptional } from 'class-validator';
+import { IsOptionalBoolean } from '../../../common/decorators/is-boolean-transform.decorator';
 import { CategoryType } from '../../../common/enums/category-type.enum';
 
 export class QueryCategoriesDto {
@@ -9,9 +9,7 @@ export class QueryCategoriesDto {
     example: false,
     description: 'Include archived categories in list',
   })
-  @IsOptional()
-  @Transform(({ value }) => value === 'true' || value === true)
-  @IsBoolean()
+  @IsOptionalBoolean()
   includeArchived?: boolean;
 
   @ApiProperty({ enum: CategoryType, required: false, description: 'Filter by category type' })

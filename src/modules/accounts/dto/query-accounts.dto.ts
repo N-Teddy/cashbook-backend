@@ -1,13 +1,11 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
-import { IsBoolean, IsEnum, IsOptional } from 'class-validator';
+import { IsEnum, IsOptional } from 'class-validator';
+import { IsOptionalBoolean } from '../../../common/decorators/is-boolean-transform.decorator';
 import { AccountType } from '../../../common/enums/account-type.enum';
 
 export class QueryAccountsDto {
   @ApiPropertyOptional({ example: false, description: 'Include archived accounts in list' })
-  @IsOptional()
-  @Transform(({ value }) => value === 'true' || value === true)
-  @IsBoolean()
+  @IsOptionalBoolean()
   includeArchived?: boolean;
 
   @ApiPropertyOptional({ enum: AccountType, description: 'Filter by account type' })
