@@ -1,11 +1,9 @@
-import { SelectQueryBuilder } from 'typeorm';
+import { ObjectLiteral, SelectQueryBuilder } from 'typeorm';
 
 export interface PaginationOptions {
   page?: number;
   limit?: number;
 }
-
-import { ObjectLiteral } from 'typeorm';
 
 export function applyPagination<T extends ObjectLiteral>(
   qb: SelectQueryBuilder<T>,

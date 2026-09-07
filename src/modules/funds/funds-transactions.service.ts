@@ -367,7 +367,7 @@ export class FundsTransactionsService {
       relations: { account: true, people: true },
       order: { date: 'DESC', createdAt: 'DESC' },
       take: limit,
-      skip,
+      skip: (page - 1) * limit,
     });
 
     return {
