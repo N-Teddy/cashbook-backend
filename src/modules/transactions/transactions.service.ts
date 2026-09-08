@@ -17,6 +17,7 @@ import {
   TransactionEntity,
   TransactionSplitSourceEntity,
 } from '../../database/entities';
+import { LedgerService } from '../ledger/ledger.service';
 import { UploadService } from '../upload/upload.service';
 import {
   CreateTransactionDto,
@@ -50,6 +51,7 @@ export class TransactionsService {
     private readonly categoryRepository: Repository<CategoryEntity>,
     @InjectRepository(TagEntity)
     private readonly tagRepository: Repository<TagEntity>,
+    private readonly ledgerService: LedgerService,
     private readonly uploadService: UploadService,
   ) {}
 
@@ -175,69 +177,6 @@ export class TransactionsService {
     }
 
     return transaction;
-  }
-
-  /**
-   * Helper method to compute available net balance of an account from transaction history.
-   */
-  async getAccountBalance(profileId: string, accountId: string): Promise<number> {
-    // 1. Inflows to account (primary account on non-reversed income or positive adjustment)
-    const inflowsResult = await this.transactionRepository
-      .createQueryBuilder('t')
-      .select('COALESCE(SUM(t.amount), 0)', 'sum')
-      .where('t.profile_id = :profileId', { profileId })
-      .andWhere('t.account_id = :accountId', { accountId })
-      .andWhere('t.is_reversed = false')
-      .andWhere('t.reverses_transaction_id IS NULL')
-      .andWhere('t.archived_at IS NULL')
-      .andWhere('(t.type = :incomeType OR (t.type = :adjType AND t.amount > 0))', {
-        incomeType: TransactionType.INCOME,
-        adjType: TransactionType.ADJUSTMENT,
-      })
-      .getRawOne();
-
-    const inflows = parseFloat(inflowsResult?.sum || '0');
-
-    // 2. Primary Outflows (where no split sources exist)
-    const primaryOutflowsResult = await this.transactionRepository
-      .createQueryBuilder('t')
-      .leftJoin('t.splitSources', 'ss')
-      .select('COALESCE(SUM(t.amount), 0)', 'sum')
-      .where('t.profile_id = :profileId', { profileId })
-      .andWhere('t.account_id = :accountId', { accountId })
-      .andWhere('t.is_reversed = false')
-      .andWhere('t.reverses_transaction_id IS NULL')
-      .andWhere('t.archived_at IS NULL')
-      .andWhere('ss.id IS NULL') // No split sources
-      .andWhere('(t.type IN (:...outflowTypes) OR (t.type = :adjType AND t.amount < 0))', {
-        outflowTypes: [
-          TransactionType.EXPENSE,
-          TransactionType.TRANSFER,
-          TransactionType.DEBT,
-          TransactionType.GIFT,
-          TransactionType.CONTRIBUTION,
-        ],
-        adjType: TransactionType.ADJUSTMENT,
-      })
-      .getRawOne();
-
-    const primaryOutflows = parseFloat(primaryOutflowsResult?.sum || '0');
-
-    // 3. Split Outflows (where this account was a funding split source)
-    const splitOutflowsResult = await this.splitSourceRepository
-      .createQueryBuilder('ss')
-      .innerJoin('ss.transaction', 't')
-      .select('COALESCE(SUM(ss.amount), 0)', 'sum')
-      .where('t.profile_id = :profileId', { profileId })
-      .andWhere('ss.account_id = :accountId', { accountId })
-      .andWhere('t.is_reversed = false')
-      .andWhere('t.reverses_transaction_id IS NULL')
-      .andWhere('t.archived_at IS NULL')
-      .getRawOne();
-
-    const splitOutflows = parseFloat(splitOutflowsResult?.sum || '0');
-
-    return inflows - primaryOutflows - splitOutflows;
   }
 
   /**
@@ -400,40 +339,59 @@ export class TransactionsService {
       }
     }
 
-    // 5. Account Balance Guards for Outflows
-    const isOutflow = [
-      TransactionType.EXPENSE,
-      TransactionType.TRANSFER,
-      TransactionType.DEBT,
-      TransactionType.GIFT,
-      TransactionType.CONTRIBUTION,
-    ].includes(dto.type);
+    // 5 & 6. Account Balance Guards & Persistence inside Database Transaction
+    return this.transactionRepository.manager.transaction(async (manager) => {
+      // Lock accounts involved in the transaction for pessimistic write
+      const isOutflow = [
+        TransactionType.EXPENSE,
+        TransactionType.TRANSFER,
+        TransactionType.DEBT,
+        TransactionType.GIFT,
+        TransactionType.CONTRIBUTION,
+      ].includes(dto.type);
 
-    if (isOutflow) {
-      if (isSplit) {
-        for (const splitSource of splitSources) {
-          const acc = splitAccountsMap.get(splitSource.accountId);
-          if (acc) {
-            const currentBalance = await this.getAccountBalance(profileId, acc.id);
-            if (currentBalance < splitSource.amount) {
-              throw new BadRequestException(
-                `Insufficient funds in account '${acc.name}'. Available balance: ${currentBalance}, required: ${splitSource.amount}`,
+      if (isOutflow) {
+        if (isSplit) {
+          for (const splitSource of splitSources) {
+            const acc = splitAccountsMap.get(splitSource.accountId);
+            if (acc) {
+              // Lock the account row
+              await manager.findOne(AccountEntity, {
+                where: { id: acc.id, profileId },
+                lock: { mode: 'pessimistic_write' },
+              });
+
+              const currentBalance = await this.ledgerService.getAccountBalance(
+                profileId,
+                acc.id,
+                manager,
               );
+              if (currentBalance < splitSource.amount) {
+                throw new BadRequestException(
+                  `Insufficient funds in account '${acc.name}'. Available balance: ${currentBalance}, required: ${splitSource.amount}`,
+                );
+              }
             }
           }
-        }
-      } else {
-        const currentBalance = await this.getAccountBalance(profileId, primaryAccount.id);
-        if (currentBalance < dto.amount) {
-          throw new BadRequestException(
-            `Insufficient funds in account '${primaryAccount.name}'. Available balance: ${currentBalance}, required: ${dto.amount}`,
+        } else {
+          // Lock primary account row
+          await manager.findOne(AccountEntity, {
+            where: { id: primaryAccount.id, profileId },
+            lock: { mode: 'pessimistic_write' },
+          });
+
+          const currentBalance = await this.ledgerService.getAccountBalance(
+            profileId,
+            primaryAccount.id,
+            manager,
           );
+          if (currentBalance < dto.amount) {
+            throw new BadRequestException(
+              `Insufficient funds in account '${primaryAccount.name}'. Available balance: ${currentBalance}, required: ${dto.amount}`,
+            );
+          }
         }
       }
-    }
-
-    // 6. Persistence inside Database Transaction
-    return this.transactionRepository.manager.transaction(async (manager) => {
       const transaction = manager.create(TransactionEntity, {
         profileId,
         type: dto.type,
@@ -493,19 +451,26 @@ export class TransactionsService {
     id: string,
     dto: ReverseTransactionDto,
   ): Promise<TransactionEntity> {
-    const original = await this.findOne(profileId, id);
-
-    if (original.isReversed) {
-      throw new BadRequestException('Transaction is already reversed.');
-    }
-
-    if (original.reversesTransactionId) {
-      throw new BadRequestException('Cannot reverse a transaction that is itself a reversal.');
-    }
-
     return this.transactionRepository.manager.transaction(async (manager) => {
+      const original = await manager.findOne(TransactionEntity, {
+        where: { id, profileId },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      if (!original) {
+        throw new NotFoundException(`Transaction with ID '${id}' not found`);
+      }
+
+      if (original.isReversed) {
+        throw new BadRequestException('Transaction is already reversed.');
+      }
+
+      if (original.reversesTransactionId) {
+        throw new BadRequestException('Cannot reverse a transaction that is itself a reversal.');
+      }
+
       original.isReversed = true;
-      await manager.save(original);
+      await manager.save(TransactionEntity, original);
 
       const reversalDate = dto.reversalDate ? new Date(dto.reversalDate) : new Date();
       const reasonText = dto.reason ? `: ${dto.reason}` : '';
