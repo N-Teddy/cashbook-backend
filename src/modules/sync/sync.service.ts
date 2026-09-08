@@ -1,4 +1,4 @@
-import { Injectable, InternalServerErrorException } from '@nestjs/common';
+import { BadRequestException, Injectable, InternalServerErrorException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, MoreThanOrEqual, Repository } from 'typeorm';
 import {
@@ -10,6 +10,7 @@ import {
   TemplateEntity,
   TransactionEntity,
 } from '../../database/entities';
+import { LedgerService } from '../ledger/ledger.service';
 import { SyncPullDto, SyncPushDto } from './dto';
 
 @Injectable()
@@ -30,6 +31,7 @@ export class SyncService {
     private readonly placeRepository: Repository<PlaceEntity>,
     @InjectRepository(TemplateEntity)
     private readonly templateRepository: Repository<TemplateEntity>,
+    private readonly ledgerService: LedgerService,
   ) {}
 
   /**
@@ -121,7 +123,57 @@ export class SyncService {
         const baseTransactions = changes.transactions.filter((t) => !t.reversesTransactionId);
         const reversalTransactions = changes.transactions.filter((t) => !!t.reversesTransactionId);
 
-        for (const item of baseTransactions) {
+        // Security check, pessimistic locking, and balance validation per-transaction
+        const allTransactions = [...baseTransactions, ...reversalTransactions];
+        for (const item of allTransactions) {
+          const accountId = item.accountId as string | undefined;
+          const fundId = item.fundId as string | undefined;
+          const collectionId = item.collectionId as string | undefined;
+          const placeId = item.placeId as string | undefined;
+
+          // Verify account belongs to profile
+          if (accountId) {
+            const acc = await queryRunner.manager.findOne(AccountEntity, {
+              where: { id: accountId, profileId },
+              lock: { mode: 'pessimistic_write' },
+            });
+            if (!acc)
+              throw new BadRequestException(
+                `Account ${accountId} not found in profile ${profileId}`,
+              );
+          }
+
+          // Verify fund belongs to profile
+          if (fundId) {
+            const fund = await queryRunner.manager.findOne(FundEntity, {
+              where: { id: fundId, profileId },
+            });
+            if (!fund)
+              throw new BadRequestException(`Fund ${fundId} not found in profile ${profileId}`);
+          }
+
+          // Verify collection belongs to profile
+          if (collectionId) {
+            const collection = await queryRunner.manager.findOne(CollectionEntity, {
+              where: { id: collectionId, profileId },
+            });
+            if (!collection)
+              throw new BadRequestException(
+                `Collection ${collectionId} not found in profile ${profileId}`,
+              );
+          }
+
+          // Verify place belongs to profile
+          if (placeId) {
+            const place = await queryRunner.manager.findOne(PlaceEntity, {
+              where: { id: placeId, profileId },
+            });
+            if (!place)
+              throw new BadRequestException(`Place ${placeId} not found in profile ${profileId}`);
+          }
+
+          // Before checking the balance, temporarily save this transaction
+          // so that the next ledger calculation accounts for it if it's part of a batch
           const entity = queryRunner.manager.create(TransactionEntity, {
             ...item,
             profileId,
@@ -131,14 +183,25 @@ export class SyncService {
           processedCount++;
         }
 
-        for (const item of reversalTransactions) {
-          const entity = queryRunner.manager.create(TransactionEntity, {
-            ...item,
+        // Now that the whole batch is tentatively saved within the active transaction,
+        // we can safely check that no accounts dropped below zero balance.
+        // We do this by aggregating the unique accounts affected and checking them.
+        const affectedAccountIds = new Set(
+          allTransactions.map((t) => t.accountId as string).filter(Boolean),
+        );
+
+        for (const accountId of affectedAccountIds) {
+          const currentBalance = await this.ledgerService.getAccountBalance(
             profileId,
-            syncStatus: 'synced',
-          });
-          await queryRunner.manager.save(TransactionEntity, entity);
-          processedCount++;
+            accountId,
+            queryRunner.manager,
+          );
+
+          if (currentBalance < 0) {
+            throw new BadRequestException(
+              `Sync rejected: Batch results in negative balance for account ${accountId}. Deficit: ${currentBalance}`,
+            );
+          }
         }
       }
 

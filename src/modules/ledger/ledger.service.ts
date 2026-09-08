@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, Repository } from 'typeorm';
+import Decimal from 'decimal.js';
+import { EntityManager, IsNull, Repository } from 'typeorm';
 import { TransactionType } from '../../common/enums/transaction-type.enum';
 import {
   CollectionEntity,
@@ -45,9 +46,18 @@ export class LedgerService {
    * Incorporates primary inflows, primary outflows, and secondary split source funding.
    * Strictly ignores reversed or archived transactions.
    */
-  async getAccountBalance(profileId: string, accountId: string): Promise<number> {
+  async getAccountBalance(
+    profileId: string,
+    accountId: string,
+    manager?: EntityManager,
+  ): Promise<number> {
+    const txRepo = manager ? manager.getRepository(TransactionEntity) : this.transactionRepository;
+    const splitRepo = manager
+      ? manager.getRepository(TransactionSplitSourceEntity)
+      : this.splitSourceRepository;
+
     // 1. Inflows to account (Primary account on non-reversed INCOME or positive ADJUSTMENT)
-    const inflowsResult = await this.transactionRepository
+    const inflowsResult = await txRepo
       .createQueryBuilder('t')
       .select('COALESCE(SUM(t.amount), 0)', 'sum')
       .where('t.profile_id = :profileId', { profileId })
@@ -61,10 +71,10 @@ export class LedgerService {
       })
       .getRawOne();
 
-    const inflows = parseFloat(inflowsResult?.sum || '0');
+    const inflows = new Decimal(inflowsResult?.sum || '0');
 
     // 2. Primary Outflows (where no split sources exist)
-    const primaryOutflowsResult = await this.transactionRepository
+    const primaryOutflowsResult = await txRepo
       .createQueryBuilder('t')
       .leftJoin('t.splitSources', 'ss')
       .select('COALESCE(SUM(t.amount), 0)', 'sum')
@@ -86,10 +96,10 @@ export class LedgerService {
       })
       .getRawOne();
 
-    const primaryOutflows = parseFloat(primaryOutflowsResult?.sum || '0');
+    const primaryOutflows = new Decimal(primaryOutflowsResult?.sum || '0');
 
     // 3. Split Outflows (where this account was a funding split source)
-    const splitOutflowsResult = await this.splitSourceRepository
+    const splitOutflowsResult = await splitRepo
       .createQueryBuilder('ss')
       .innerJoin('ss.transaction', 't')
       .select('COALESCE(SUM(ss.amount), 0)', 'sum')
@@ -100,17 +110,23 @@ export class LedgerService {
       .andWhere('t.archived_at IS NULL')
       .getRawOne();
 
-    const splitOutflows = parseFloat(splitOutflowsResult?.sum || '0');
+    const splitOutflows = new Decimal(splitOutflowsResult?.sum || '0');
 
-    return inflows - primaryOutflows - splitOutflows;
+    return inflows.minus(primaryOutflows).minus(splitOutflows).toNumber();
   }
 
   /**
    * Derives the dynamic net balance of a logical fund bucket.
    * Incorporates contributions, incomes, fund transfers, and adjustments.
    */
-  async getFundBalance(profileId: string, fundId: string): Promise<number> {
-    const fundInflowsResult = await this.transactionRepository
+  async getFundBalance(
+    profileId: string,
+    fundId: string,
+    manager?: EntityManager,
+  ): Promise<number> {
+    const txRepo = manager ? manager.getRepository(TransactionEntity) : this.transactionRepository;
+
+    const fundInflowsResult = await txRepo
       .createQueryBuilder('t')
       .select('COALESCE(SUM(t.amount), 0)', 'sum')
       .where('t.profile_id = :profileId', { profileId })
@@ -124,9 +140,9 @@ export class LedgerService {
       })
       .getRawOne();
 
-    const fundInflows = parseFloat(fundInflowsResult?.sum || '0');
+    const fundInflows = new Decimal(fundInflowsResult?.sum || '0');
 
-    const fundOutflowsResult = await this.transactionRepository
+    const fundOutflowsResult = await txRepo
       .createQueryBuilder('t')
       .select('COALESCE(SUM(t.amount), 0)', 'sum')
       .where('t.profile_id = :profileId', { profileId })
@@ -140,9 +156,9 @@ export class LedgerService {
       })
       .getRawOne();
 
-    const fundOutflows = parseFloat(fundOutflowsResult?.sum || '0');
+    const fundOutflows = new Decimal(fundOutflowsResult?.sum || '0');
 
-    return fundInflows - fundOutflows;
+    return fundInflows.minus(fundOutflows).toNumber();
   }
 
   /**
@@ -152,8 +168,11 @@ export class LedgerService {
     profileId: string,
     fundId: string,
     accountId: string,
+    manager?: EntityManager,
   ): Promise<number> {
-    const fundInflowsResult = await this.transactionRepository
+    const txRepo = manager ? manager.getRepository(TransactionEntity) : this.transactionRepository;
+
+    const fundInflowsResult = await txRepo
       .createQueryBuilder('t')
       .select('COALESCE(SUM(t.amount), 0)', 'sum')
       .where('t.profile_id = :profileId', { profileId })
@@ -168,9 +187,9 @@ export class LedgerService {
       })
       .getRawOne();
 
-    const fundInflows = parseFloat(fundInflowsResult?.sum || '0');
+    const fundInflows = new Decimal(fundInflowsResult?.sum || '0');
 
-    const fundOutflowsResult = await this.transactionRepository
+    const fundOutflowsResult = await txRepo
       .createQueryBuilder('t')
       .select('COALESCE(SUM(t.amount), 0)', 'sum')
       .where('t.profile_id = :profileId', { profileId })
@@ -185,9 +204,9 @@ export class LedgerService {
       })
       .getRawOne();
 
-    const fundOutflows = parseFloat(fundOutflowsResult?.sum || '0');
+    const fundOutflows = new Decimal(fundOutflowsResult?.sum || '0');
 
-    return fundInflows - fundOutflows;
+    return fundInflows.minus(fundOutflows).toNumber();
   }
 
   /**
@@ -196,8 +215,15 @@ export class LedgerService {
    * - Gift Neutrality Rule: Transactions typed as GIFT are excluded from debt calculations.
    * - Write-Off Rule: WRITE_OFF transactions explicitly forgive outstanding debt.
    */
-  async getPersonDebtSummary(profileId: string, personId: string): Promise<PersonDebtSummary> {
-    const person = await this.personRepository.findOne({
+  async getPersonDebtSummary(
+    profileId: string,
+    personId: string,
+    manager?: EntityManager,
+  ): Promise<PersonDebtSummary> {
+    const personRepo = manager ? manager.getRepository(PersonEntity) : this.personRepository;
+    const txRepo = manager ? manager.getRepository(TransactionEntity) : this.transactionRepository;
+
+    const person = await personRepo.findOne({
       where: { id: personId, profileId },
     });
 
@@ -205,7 +231,7 @@ export class LedgerService {
       throw new NotFoundException(`Person with ID '${personId}' not found`);
     }
 
-    const transactions = await this.transactionRepository
+    const transactions = await txRepo
       .createQueryBuilder('t')
       .innerJoin('t.people', 'p')
       .where('t.profile_id = :profileId', { profileId })
@@ -215,13 +241,13 @@ export class LedgerService {
       .andWhere('t.archived_at IS NULL')
       .getMany();
 
-    let totalLent = 0;
-    let totalBorrowed = 0;
-    let totalRepaid = 0;
-    let totalWrittenOff = 0;
+    let totalLent = new Decimal(0);
+    let totalBorrowed = new Decimal(0);
+    let totalRepaid = new Decimal(0);
+    let totalWrittenOff = new Decimal(0);
 
     for (const tx of transactions) {
-      const amount = Number(tx.amount) || 0;
+      const amount = new Decimal(tx.amount || '0');
 
       // GIFT neutrality: ignore completely for net debt balance
       if (tx.type === TransactionType.GIFT) {
@@ -229,40 +255,49 @@ export class LedgerService {
       }
 
       if (tx.type === TransactionType.DEBT) {
-        if (amount > 0) {
-          totalLent += amount;
+        if (amount.isPositive()) {
+          totalLent = totalLent.plus(amount);
         } else {
-          totalBorrowed += Math.abs(amount);
+          totalBorrowed = totalBorrowed.plus(amount.abs());
         }
       } else if (tx.type === TransactionType.TRANSFER || tx.type === TransactionType.ADJUSTMENT) {
-        if (amount > 0) {
-          totalRepaid += amount;
+        if (amount.isPositive()) {
+          totalRepaid = totalRepaid.plus(amount);
         } else {
-          totalRepaid -= Math.abs(amount);
+          totalRepaid = totalRepaid.minus(amount.abs());
         }
       } else if (tx.type === TransactionType.WRITE_OFF) {
-        totalWrittenOff += amount;
+        totalWrittenOff = totalWrittenOff.plus(amount);
       }
     }
 
-    const netBalance = totalLent - totalBorrowed - totalRepaid - totalWrittenOff;
+    const netBalance = totalLent.minus(totalBorrowed).minus(totalRepaid).minus(totalWrittenOff);
 
     return {
       personId: person.id,
       name: person.name,
-      totalLent,
-      totalBorrowed,
-      totalRepaid,
-      totalWrittenOff,
-      netBalance,
+      totalLent: totalLent.toNumber(),
+      totalBorrowed: totalBorrowed.toNumber(),
+      totalRepaid: totalRepaid.toNumber(),
+      totalWrittenOff: totalWrittenOff.toNumber(),
+      netBalance: netBalance.toNumber(),
     };
   }
 
   /**
    * Dynamically aggregates financial metrics for a Collection.
    */
-  async getCollectionSummary(profileId: string, collectionId: string): Promise<CollectionSummary> {
-    const collection = await this.collectionRepository.findOne({
+  async getCollectionSummary(
+    profileId: string,
+    collectionId: string,
+    manager?: EntityManager,
+  ): Promise<CollectionSummary> {
+    const collectionRepo = manager
+      ? manager.getRepository(CollectionEntity)
+      : this.collectionRepository;
+    const txRepo = manager ? manager.getRepository(TransactionEntity) : this.transactionRepository;
+
+    const collection = await collectionRepo.findOne({
       where: { id: collectionId, profileId },
     });
 
@@ -270,27 +305,27 @@ export class LedgerService {
       throw new NotFoundException(`Collection with ID '${collectionId}' not found`);
     }
 
-    const transactions = await this.transactionRepository.find({
+    const transactions = await txRepo.find({
       where: { profileId, collectionId, isReversed: false, archivedAt: IsNull() },
     });
 
-    let totalIncome = 0;
-    let totalExpense = 0;
+    let totalIncome = new Decimal(0);
+    let totalExpense = new Decimal(0);
 
     for (const tx of transactions) {
-      const amount = Number(tx.amount) || 0;
+      const amount = new Decimal(tx.amount || '0');
       if (tx.type === TransactionType.INCOME) {
-        totalIncome += amount;
+        totalIncome = totalIncome.plus(amount);
       } else if (tx.type === TransactionType.EXPENSE) {
-        totalExpense += amount;
+        totalExpense = totalExpense.plus(amount);
       }
     }
 
     return {
       collectionId: collection.id,
-      totalIncome,
-      totalExpense,
-      netAmount: totalIncome - totalExpense,
+      totalIncome: totalIncome.toNumber(),
+      totalExpense: totalExpense.toNumber(),
+      netAmount: totalIncome.minus(totalExpense).toNumber(),
       transactionCount: transactions.length,
     };
   }

@@ -64,27 +64,38 @@ export class PeopleTransactionsService {
    */
   async lend(profileId: string, personId: string, dto: LendMoneyDto): Promise<TransactionEntity> {
     const person = await this.findPersonOrThrow(profileId, personId);
-    const account = await this.findAccountOrThrow(profileId, dto.accountId);
+    await this.findAccountOrThrow(profileId, dto.accountId);
 
-    const accountBalance = await this.ledgerService.getAccountBalance(profileId, dto.accountId);
-    if (accountBalance < dto.amount) {
-      throw new BadRequestException(
-        `Insufficient balance in account '${account.name}'. Current: ${accountBalance}, Required: ${dto.amount}`,
-      );
-    }
+    return this.transactionRepository.manager.transaction(async (manager) => {
+      const account = await manager.findOne(AccountEntity, {
+        where: { id: dto.accountId, profileId },
+        lock: { mode: 'pessimistic_write' },
+      });
 
-    const transaction = this.transactionRepository.create({
-      profileId,
-      type: TransactionType.DEBT,
-      amount: dto.amount,
-      currency: account.currency,
-      date: dto.date ? new Date(dto.date) : new Date(),
-      description: dto.notes || `Lent money to ${person.name}`,
-      accountId: dto.accountId,
-      people: [person],
+      if (!account) {
+        throw new NotFoundException(`Account with ID '${dto.accountId}' not found`);
+      }
+
+      const accountBalance = await this.ledgerService.getAccountBalance(profileId, dto.accountId, manager);
+      if (accountBalance < dto.amount) {
+        throw new BadRequestException(
+          `Insufficient balance in account '${account.name}'. Current: ${accountBalance}, Required: ${dto.amount}`,
+        );
+      }
+
+      const transaction = manager.create(TransactionEntity, {
+        profileId,
+        type: TransactionType.DEBT,
+        amount: dto.amount,
+        currency: account.currency,
+        date: dto.date ? new Date(dto.date) : new Date(),
+        description: dto.notes || `Lent money to ${person.name}`,
+        accountId: dto.accountId,
+        people: [person],
+      });
+
+      return manager.save(TransactionEntity, transaction);
     });
-
-    return this.transactionRepository.save(transaction);
   }
 
   /**
@@ -121,39 +132,50 @@ export class PeopleTransactionsService {
     dto: RecordRepaymentDto,
   ): Promise<TransactionEntity> {
     const person = await this.findPersonOrThrow(profileId, personId);
-    const account = await this.findAccountOrThrow(profileId, dto.accountId);
+    await this.findAccountOrThrow(profileId, dto.accountId);
 
-    let amount = dto.amount;
-    let description = dto.notes;
+    return this.transactionRepository.manager.transaction(async (manager) => {
+      const account = await manager.findOne(AccountEntity, {
+        where: { id: dto.accountId, profileId },
+        lock: { mode: 'pessimistic_write' },
+      });
 
-    if (dto.direction === RepaymentDirection.RECEIVED) {
-      // Contact pays back money owed to user (Account Inflow)
-      amount = Math.abs(dto.amount);
-      description = description || `Repayment received from ${person.name}`;
-    } else {
-      // User pays back money owed to contact (Account Outflow)
-      const accountBalance = await this.ledgerService.getAccountBalance(profileId, dto.accountId);
-      if (accountBalance < dto.amount) {
-        throw new BadRequestException(
-          `Insufficient balance in account '${account.name}'. Current: ${accountBalance}, Required: ${dto.amount}`,
-        );
+      if (!account) {
+        throw new NotFoundException(`Account with ID '${dto.accountId}' not found`);
       }
-      amount = -Math.abs(dto.amount);
-      description = description || `Repayment paid to ${person.name}`;
-    }
 
-    const transaction = this.transactionRepository.create({
-      profileId,
-      type: TransactionType.ADJUSTMENT,
-      amount,
-      currency: account.currency,
-      date: dto.date ? new Date(dto.date) : new Date(),
-      description,
-      accountId: dto.accountId,
-      people: [person],
+      let amount = dto.amount;
+      let description = dto.notes;
+
+      if (dto.direction === RepaymentDirection.RECEIVED) {
+        // Contact pays back money owed to user (Account Inflow)
+        amount = Math.abs(dto.amount);
+        description = description || `Repayment received from ${person.name}`;
+      } else {
+        // User pays back money owed to contact (Account Outflow)
+        const accountBalance = await this.ledgerService.getAccountBalance(profileId, dto.accountId, manager);
+        if (accountBalance < dto.amount) {
+          throw new BadRequestException(
+            `Insufficient balance in account '${account.name}'. Current: ${accountBalance}, Required: ${dto.amount}`,
+          );
+        }
+        amount = -Math.abs(dto.amount);
+        description = description || `Repayment paid to ${person.name}`;
+      }
+
+      const transaction = manager.create(TransactionEntity, {
+        profileId,
+        type: TransactionType.ADJUSTMENT,
+        amount,
+        currency: account.currency,
+        date: dto.date ? new Date(dto.date) : new Date(),
+        description,
+        accountId: dto.accountId,
+        people: [person],
+      });
+
+      return manager.save(TransactionEntity, transaction);
     });
-
-    return this.transactionRepository.save(transaction);
   }
 
   /**
@@ -161,39 +183,50 @@ export class PeopleTransactionsService {
    */
   async gift(profileId: string, personId: string, dto: RecordGiftDto): Promise<TransactionEntity> {
     const person = await this.findPersonOrThrow(profileId, personId);
-    const account = await this.findAccountOrThrow(profileId, dto.accountId);
+    await this.findAccountOrThrow(profileId, dto.accountId);
 
-    let amount = dto.amount;
-    let description = dto.notes;
+    return this.transactionRepository.manager.transaction(async (manager) => {
+      const account = await manager.findOne(AccountEntity, {
+        where: { id: dto.accountId, profileId },
+        lock: { mode: 'pessimistic_write' },
+      });
 
-    if (dto.direction === GiftDirection.GIVEN) {
-      // User gave gift to contact (Account Outflow)
-      const accountBalance = await this.ledgerService.getAccountBalance(profileId, dto.accountId);
-      if (accountBalance < dto.amount) {
-        throw new BadRequestException(
-          `Insufficient balance in account '${account.name}'. Current: ${accountBalance}, Required: ${dto.amount}`,
-        );
+      if (!account) {
+        throw new NotFoundException(`Account with ID '${dto.accountId}' not found`);
       }
-      amount = Math.abs(dto.amount);
-      description = description || `Gift given to ${person.name}`;
-    } else {
-      // User received gift from contact (Account Inflow)
-      amount = -Math.abs(dto.amount);
-      description = description || `Gift received from ${person.name}`;
-    }
 
-    const transaction = this.transactionRepository.create({
-      profileId,
-      type: TransactionType.GIFT,
-      amount,
-      currency: account.currency,
-      date: dto.date ? new Date(dto.date) : new Date(),
-      description,
-      accountId: dto.accountId,
-      people: [person],
+      let amount = dto.amount;
+      let description = dto.notes;
+
+      if (dto.direction === GiftDirection.GIVEN) {
+        // User gave gift to contact (Account Outflow)
+        const accountBalance = await this.ledgerService.getAccountBalance(profileId, dto.accountId, manager);
+        if (accountBalance < dto.amount) {
+          throw new BadRequestException(
+            `Insufficient balance in account '${account.name}'. Current: ${accountBalance}, Required: ${dto.amount}`,
+          );
+        }
+        amount = Math.abs(dto.amount);
+        description = description || `Gift given to ${person.name}`;
+      } else {
+        // User received gift from contact (Account Inflow)
+        amount = -Math.abs(dto.amount);
+        description = description || `Gift received from ${person.name}`;
+      }
+
+      const transaction = manager.create(TransactionEntity, {
+        profileId,
+        type: TransactionType.GIFT,
+        amount,
+        currency: account.currency,
+        date: dto.date ? new Date(dto.date) : new Date(),
+        description,
+        accountId: dto.accountId,
+        people: [person],
+      });
+
+      return manager.save(TransactionEntity, transaction);
     });
-
-    return this.transactionRepository.save(transaction);
   }
 
   /**
