@@ -1,20 +1,12 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import {
-  AccountEntity,
-  FundEntity,
-  PersonEntity,
-  TransactionEntity,
-} from '../../database/entities';
+import { AccountEntity, FundEntity, TransactionEntity } from '../../database/entities';
 import { LedgerModule } from '../ledger/ledger.module';
 import { DashboardController } from './dashboard.controller';
 import { DashboardService } from './dashboard.service';
 
 @Module({
-  imports: [
-    TypeOrmModule.forFeature([AccountEntity, TransactionEntity, FundEntity, PersonEntity]),
-    LedgerModule,
-  ],
+  imports: [TypeOrmModule.forFeature([AccountEntity, TransactionEntity, FundEntity]), LedgerModule],
   controllers: [DashboardController],
   providers: [DashboardService],
   exports: [DashboardService],

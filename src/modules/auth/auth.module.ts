@@ -5,7 +5,6 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppConfigService } from '../../common/config/config.service';
 import { JwtStrategy } from '../../common/strategies/jwt.strategy';
 import { EmailOtpEntity } from '../../database/entities/email-otp.entity';
-import { ProfileEntity } from '../../database/entities/profile.entity';
 import { RefreshTokenEntity } from '../../database/entities/refresh-token.entity';
 import { UserEntity } from '../../database/entities/user.entity';
 import { NotificationsModule } from '../notifications/notifications.module';
@@ -16,7 +15,7 @@ import { OtpService } from './otp.service';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([UserEntity, ProfileEntity, RefreshTokenEntity, EmailOtpEntity]),
+    TypeOrmModule.forFeature([UserEntity, RefreshTokenEntity, EmailOtpEntity]),
     PassportModule.register({ defaultStrategy: 'jwt' }),
     JwtModule.registerAsync({
       inject: [AppConfigService],

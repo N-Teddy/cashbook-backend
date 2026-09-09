@@ -21,6 +21,14 @@ interface PaginatedResponsePayload<T> {
   };
 }
 
+interface LegacyPaginatedPayload<T> {
+  data: T[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages?: number;
+}
+
 @Injectable()
 export class ResponseInterceptor<T>
   implements NestInterceptor<T, StandardResponse<T> | PaginatedResponse<unknown>>
@@ -67,6 +75,30 @@ export class ResponseInterceptor<T>
           };
         }
 
+        if (this.isLegacyPaginatedPayload(res)) {
+          const legacy = res as LegacyPaginatedPayload<unknown>;
+          const safeLimit = Math.max(1, legacy.limit || 20);
+          const totalPages =
+            legacy.totalPages ?? (safeLimit > 0 ? Math.ceil(legacy.total / safeLimit) : 1);
+
+          return {
+            success: true,
+            code: defaultDef.code,
+            messageKey: defaultDef.messageKey,
+            message: defaultDef.defaultMessage,
+            notificationStyle: defaultDef.notificationStyle || 'success',
+            silent: isGet,
+            data: legacy.data,
+            meta: {
+              itemCount: legacy.data.length,
+              totalItems: legacy.total,
+              itemsPerPage: safeLimit,
+              totalPages,
+              currentPage: Math.max(1, legacy.page || 1),
+            },
+          };
+        }
+
         return {
           success: true,
           code: defaultDef.code,
@@ -91,5 +123,18 @@ export class ResponseInterceptor<T>
 
   private isPaginatedResponsePayload(res: unknown): res is PaginatedResponsePayload<unknown> {
     return typeof res === 'object' && res !== null && 'items' in res && 'meta' in res;
+  }
+
+  private isLegacyPaginatedPayload(res: unknown): res is LegacyPaginatedPayload<unknown> {
+    return (
+      typeof res === 'object' &&
+      res !== null &&
+      'data' in res &&
+      Array.isArray((res as Record<string, unknown>).data) &&
+      'total' in res &&
+      typeof (res as Record<string, unknown>).total === 'number' &&
+      'page' in res &&
+      'limit' in res
+    );
   }
 }

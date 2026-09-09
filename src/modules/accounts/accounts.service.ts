@@ -2,8 +2,12 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
 import { DEFAULT_SYNC_STATUS } from '../../common/constants/sync-status.constants';
-import { AccountEntity } from '../../database/entities/account.entity';
-import { ProfileEntity } from '../../database/entities/profile.entity';
+import {
+  AccountEntity,
+  ProfileEntity,
+  TransactionEntity,
+  TransactionSplitSourceEntity,
+} from '../../database/entities';
 import { LedgerService } from '../ledger/ledger.service';
 import { CurrencyService } from '../reference/currency.service';
 import { CreateAccountDto } from './dto/create-account.dto';
@@ -231,6 +235,20 @@ export class AccountsService {
     if (Math.abs(currentBalance) > 0.001) {
       throw new BadRequestException(
         `Cannot delete account with non-zero balance (${currentBalance.toFixed(2)}). Transfer or adjust remaining funds to zero before proceeding.`,
+      );
+    }
+
+    // Invariant: Entities with transaction history must be archived, never deleted.
+    const txCount = await this.accountRepository.manager.count(TransactionEntity, {
+      where: { accountId: id },
+    });
+    const splitCount = await this.accountRepository.manager.count(TransactionSplitSourceEntity, {
+      where: { accountId: id },
+    });
+    const totalTx = txCount + splitCount;
+    if (totalTx > 0) {
+      throw new BadRequestException(
+        `Cannot delete account '${account.name}' because it has ${totalTx} associated transaction(s). Please archive it instead to preserve financial history.`,
       );
     }
 

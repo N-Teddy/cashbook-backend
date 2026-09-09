@@ -2,12 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
 import { TransactionType } from '../../common/enums/transaction-type.enum';
-import {
-  AccountEntity,
-  FundEntity,
-  PersonEntity,
-  TransactionEntity,
-} from '../../database/entities';
+import { AccountEntity, FundEntity, TransactionEntity } from '../../database/entities';
 import { LedgerService } from '../ledger/ledger.service';
 
 @Injectable()
@@ -19,72 +14,49 @@ export class DashboardService {
     private readonly transactionRepository: Repository<TransactionEntity>,
     @InjectRepository(FundEntity)
     private readonly fundRepository: Repository<FundEntity>,
-    @InjectRepository(PersonEntity)
-    private readonly personRepository: Repository<PersonEntity>,
     private readonly ledgerService: LedgerService,
   ) {}
 
   /**
    * Derives dynamic dashboard financial summary metrics from immutable transactions via the Ledger engine.
+   * Leverages batched queries to prevent N+1 overhead and accurately computes net worth.
    */
   async getSummary(profileId: string) {
-    const accounts = await this.accountRepository.find({
-      where: { profileId, archivedAt: IsNull() },
-      order: { isDefault: 'DESC', name: 'ASC' },
-    });
+    const [accounts, funds, recentTransactions, accountBalances, fundBalances, debtSummary] =
+      await Promise.all([
+        this.accountRepository.find({
+          where: { profileId, archivedAt: IsNull() },
+          order: { isDefault: 'DESC', name: 'ASC' },
+        }),
+        this.fundRepository.find({
+          where: { profileId, archivedAt: IsNull() },
+          order: { name: 'ASC' },
+        }),
+        this.transactionRepository.find({
+          where: { profileId, archivedAt: IsNull(), isReversed: false },
+          relations: { account: true, fund: true, category: true, place: true },
+          order: { date: 'DESC', createdAt: 'DESC' },
+          take: 5,
+        }),
+        this.ledgerService.getAccountBalances(profileId),
+        this.ledgerService.getFundBalances(profileId),
+        this.ledgerService.getAllPeopleDebtSummary(profileId),
+      ]);
 
-    const funds = await this.fundRepository.find({
-      where: { profileId, archivedAt: IsNull() },
-      order: { name: 'ASC' },
-    });
+    // 1. Account balances via batched Ledger Engine
+    const accountsWithBalances = accounts.map((acc) => ({
+      ...acc,
+      currentBalance: accountBalances.get(acc.id) ?? 0,
+    }));
 
-    const people = await this.personRepository.find({
-      where: { profileId, archivedAt: IsNull() },
-    });
+    // 2. Fund balances via batched Ledger Engine
+    const fundsWithBalances = funds.map((fund) => ({
+      ...fund,
+      currentBalance: fundBalances.get(fund.id) ?? 0,
+    }));
 
-    const recentTransactions = await this.transactionRepository.find({
-      where: { profileId, archivedAt: IsNull(), isReversed: false },
-      relations: { account: true, fund: true, category: true, place: true },
-      order: { date: 'DESC', createdAt: 'DESC' },
-      take: 5,
-    });
-
-    // 1. Account balances via Ledger Engine
-    const accountsWithBalances = await Promise.all(
-      accounts.map(async (acc) => {
-        const balance = await this.ledgerService.getAccountBalance(profileId, acc.id);
-        return {
-          ...acc,
-          currentBalance: balance,
-        };
-      }),
-    );
-
-    // 2. Fund balances via Ledger Engine
-    const fundsWithBalances = await Promise.all(
-      funds.map(async (fund) => {
-        const balance = await this.ledgerService.getFundBalance(profileId, fund.id);
-        return {
-          ...fund,
-          currentBalance: balance,
-        };
-      }),
-    );
-
-    // 3. Outstanding Debts via Ledger Engine (Gift Neutral & Write-Off Aware)
-    let totalOwedToMe = 0; // Receivables (contacts owe user)
-    let totalIOwe = 0; // Payables (user owes contacts)
-
-    await Promise.all(
-      people.map(async (person) => {
-        const debtSummary = await this.ledgerService.getPersonDebtSummary(profileId, person.id);
-        if (debtSummary.netBalance > 0) {
-          totalOwedToMe += debtSummary.netBalance;
-        } else if (debtSummary.netBalance < 0) {
-          totalIOwe += Math.abs(debtSummary.netBalance);
-        }
-      }),
-    );
+    // 3. Outstanding Debts via batched Ledger Engine
+    const { totalOwedToMe, totalIOwe, netDebt } = debtSummary;
 
     // 4. Monthly Flow Metrics
     const now = new Date();
@@ -96,6 +68,7 @@ export class DashboardService {
       .where('t.profile_id = :profileId', { profileId })
       .andWhere('t.archived_at IS NULL')
       .andWhere('t.is_reversed = false')
+      .andWhere('t.reverses_transaction_id IS NULL')
       .andWhere('t.date >= :startOfMonth AND t.date <= :endOfMonth', {
         startOfMonth: startOfMonth.toISOString().substring(0, 10),
         endOfMonth: endOfMonth.toISOString().substring(0, 10),
@@ -116,7 +89,9 @@ export class DashboardService {
 
     const cashAvailable = accountsWithBalances.reduce((sum, acc) => sum + acc.currentBalance, 0);
     const managedMoney = fundsWithBalances.reduce((sum, f) => sum + f.currentBalance, 0);
-    const netWorth = cashAvailable + managedMoney - totalIOwe;
+    // Net worth = physical cash available + money owed to the user - money the user owes.
+    // Fund balances are logical subdivisions of account cash, so they must not be added again.
+    const netWorth = cashAvailable + totalOwedToMe - totalIOwe;
 
     return {
       cashAvailable,
@@ -130,7 +105,7 @@ export class DashboardService {
       outstandingDebts: {
         totalIOwe,
         totalOwedToMe,
-        netDebt: totalOwedToMe - totalIOwe,
+        netDebt,
       },
       accounts: accountsWithBalances,
       funds: fundsWithBalances,

@@ -2,12 +2,15 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import {
   AccountEntity,
+  AttachmentEntity,
   CollectionEntity,
   FundEntity,
   PersonEntity,
   PlaceEntity,
+  TagEntity,
   TemplateEntity,
   TransactionEntity,
+  TransactionSplitSourceEntity,
 } from '../../database/entities';
 import { LedgerModule } from '../ledger/ledger.module';
 import { SyncController } from './sync.controller';
@@ -18,6 +21,9 @@ import { SyncService } from './sync.service';
     TypeOrmModule.forFeature([
       AccountEntity,
       TransactionEntity,
+      TransactionSplitSourceEntity,
+      AttachmentEntity,
+      TagEntity,
       PersonEntity,
       FundEntity,
       CollectionEntity,

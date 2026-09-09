@@ -17,6 +17,7 @@ export class RefreshTokenEntity extends BaseEntity {
   @JoinColumn({ name: 'user_id' })
   user: UserEntity;
 
+  @Index()
   @Column({ name: 'token_hash', type: 'varchar' })
   tokenHash: string;
 

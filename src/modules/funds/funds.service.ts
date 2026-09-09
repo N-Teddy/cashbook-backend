@@ -112,8 +112,9 @@ export class FundsService {
           );
         }
 
+        let sourceFund: FundEntity | null = null;
         if (dto.sourceFundId) {
-          const sourceFund = await manager.findOne(FundEntity, {
+          sourceFund = await manager.findOne(FundEntity, {
             where: { id: dto.sourceFundId, profileId, archivedAt: IsNull() },
           });
 
@@ -122,11 +123,26 @@ export class FundsService {
               `Source fund with ID '${dto.sourceFundId}' not found or is archived`,
             );
           }
+        } else {
+          // If no sourceFundId is specified, locate an existing default or active fund
+          sourceFund = await manager.findOne(FundEntity, {
+            where: { profileId, isDefault: true, archivedAt: IsNull() },
+          });
+          if (sourceFund && sourceFund.id === savedFund.id) {
+            const otherFunds = await manager.find(FundEntity, {
+              where: { profileId, archivedAt: IsNull() },
+              order: { createdAt: 'ASC' },
+            });
+            sourceFund = otherFunds.find((f) => f.id !== savedFund.id) || null;
+          }
+        }
 
+        if (sourceFund) {
           const fundBalanceInSourceAccount = await this.ledgerService.getFundBalanceInAccount(
             profileId,
             sourceFund.id,
             sourceAccount.id,
+            manager,
           );
 
           if (fundBalanceInSourceAccount < dto.initialAmount) {
@@ -135,6 +151,7 @@ export class FundsService {
             );
           }
 
+          // Intra-account purpose transfer: outflow from source fund, inflow to saved fund (net 0 on account)
           const outflow = manager.create(TransactionEntity, {
             profileId,
             accountId: sourceAccount.id,
@@ -161,9 +178,11 @@ export class FundsService {
           });
           await manager.save(inflow);
         } else {
+          // First fund creation: verify physical account has sufficient balance
           const sourceAccountBalance = await this.ledgerService.getAccountBalance(
             profileId,
             sourceAccount.id,
+            manager,
           );
 
           if (sourceAccountBalance < dto.initialAmount) {
@@ -172,7 +191,22 @@ export class FundsService {
             );
           }
 
-          const contribution = manager.create(TransactionEntity, {
+          // Net-zero physical transfer: move unassigned cash into this fund
+          // Outflow (TRANSFER without fund) + Inflow (CONTRIBUTION with fund) maintains exact account balance
+          const outflow = manager.create(TransactionEntity, {
+            profileId,
+            accountId: sourceAccount.id,
+            fundId: null,
+            type: TransactionType.TRANSFER,
+            amount: dto.initialAmount,
+            currency: sourceAccount.currency,
+            date: new Date(),
+            description: `Initial capital allocation for fund '${savedFund.name}'`,
+            syncStatus: 'synced',
+          });
+          await manager.save(outflow);
+
+          const inflow = manager.create(TransactionEntity, {
             profileId,
             accountId: sourceAccount.id,
             fundId: savedFund.id,
@@ -183,7 +217,7 @@ export class FundsService {
             description: `Initial capital allocation for fund '${savedFund.name}'`,
             syncStatus: 'synced',
           });
-          await manager.save(contribution);
+          await manager.save(inflow);
         }
       }
 
@@ -433,6 +467,16 @@ export class FundsService {
     if (Math.abs(currentBalance) > 0.001) {
       throw new BadRequestException(
         `Cannot delete logical fund with non-zero balance (${currentBalance.toFixed(2)}). Reallocate or expense remaining balance to zero before proceeding.`,
+      );
+    }
+
+    // Invariant: Entities with transaction history must be archived, never deleted.
+    const txCount = await this.fundRepository.manager.count(TransactionEntity, {
+      where: { fundId: id },
+    });
+    if (txCount > 0) {
+      throw new BadRequestException(
+        `Cannot delete logical fund '${fund.name}' because it has ${txCount} associated transaction(s). Please archive it instead to preserve financial history.`,
       );
     }
 

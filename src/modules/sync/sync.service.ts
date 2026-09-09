@@ -9,18 +9,23 @@ import {
   DataSource,
   EntityManager,
   EntityTarget,
+  In,
+  IsNull,
   MoreThanOrEqual,
   ObjectLiteral,
   Repository,
 } from 'typeorm';
 import {
   AccountEntity,
+  AttachmentEntity,
   CollectionEntity,
   FundEntity,
   PersonEntity,
   PlaceEntity,
+  TagEntity,
   TemplateEntity,
   TransactionEntity,
+  TransactionSplitSourceEntity,
 } from '../../database/entities';
 import { LedgerService } from '../ledger/ledger.service';
 import { CurrencyService } from '../reference/currency.service';
@@ -131,6 +136,105 @@ export class SyncService {
     }
   }
 
+  private async saveTransactionWithRelations(
+    manager: EntityManager,
+    item: Record<string, unknown>,
+    profileId: string,
+  ): Promise<TransactionEntity> {
+    const splitSourcesData = Array.isArray(item.splitSources) ? item.splitSources : [];
+    const attachmentsData = Array.isArray(item.attachments) ? item.attachments : [];
+    const personIds: string[] = Array.isArray(item.personIds)
+      ? (item.personIds as string[])
+      : Array.isArray(item.people)
+        ? (item.people as Array<{ id: string }>)
+            .map((p) => (typeof p === 'string' ? p : p.id))
+            .filter(Boolean)
+        : [];
+    const tagSlugs: string[] = Array.isArray(item.tagSlugs)
+      ? (item.tagSlugs as string[])
+      : Array.isArray(item.tags)
+        ? (item.tags as Array<{ slug: string }>)
+            .map((t) => (typeof t === 'string' ? t : t.slug))
+            .filter(Boolean)
+        : [];
+
+    const {
+      splitSources: _s,
+      attachments: _a,
+      people: _p,
+      tags: _t,
+      personIds: _pi,
+      tagSlugs: _ts,
+      ...cleanItem
+    } = item;
+
+    if (cleanItem.id && typeof cleanItem.id === 'string') {
+      const existing = await manager.findOne(TransactionEntity, {
+        where: { id: cleanItem.id },
+        withDeleted: true,
+      });
+      if (existing?.profileId && existing.profileId !== profileId) {
+        throw new ForbiddenException(
+          `Security violation: Cannot mutate transaction '${cleanItem.id}' belonging to another profile.`,
+        );
+      }
+    }
+
+    let people: PersonEntity[] = [];
+    if (personIds.length > 0) {
+      people = await manager.find(PersonEntity, {
+        where: { id: In(personIds), profileId },
+      });
+    }
+
+    let tags: TagEntity[] = [];
+    if (tagSlugs.length > 0) {
+      tags = await manager.find(TagEntity, {
+        where: [
+          { slug: In(tagSlugs), profileId },
+          { slug: In(tagSlugs), profileId: IsNull() },
+        ],
+      });
+    }
+
+    const tx = manager.create(TransactionEntity, {
+      ...cleanItem,
+      profileId,
+      people,
+      tags,
+      syncStatus: 'synced',
+    });
+
+    const savedTx = await manager.save(TransactionEntity, tx);
+
+    if (splitSourcesData.length > 0) {
+      await manager.delete(TransactionSplitSourceEntity, { transactionId: savedTx.id });
+      const splitEntities = splitSourcesData.map((s: { accountId: string; amount: number }) =>
+        manager.create(TransactionSplitSourceEntity, {
+          transactionId: savedTx.id,
+          accountId: s.accountId,
+          amount: s.amount,
+        }),
+      );
+      await manager.save(TransactionSplitSourceEntity, splitEntities);
+    }
+
+    if (attachmentsData.length > 0) {
+      await manager.delete(AttachmentEntity, { transactionId: savedTx.id });
+      const attachmentEntities = attachmentsData.map((a: { fileUrl: string; type?: string }) =>
+        manager.create(AttachmentEntity, {
+          transactionId: savedTx.id,
+          fileUrl: a.fileUrl,
+          type: a.type ?? 'receipt',
+          syncStatus: 'synced',
+        }),
+      );
+      await manager.save(AttachmentEntity, attachmentEntities);
+    }
+
+    return savedTx;
+  }
+
   /**
    * Processes pushed changes from client within an isolated database transaction.
    */
@@ -195,7 +299,7 @@ export class SyncService {
           if (item.amount !== undefined && typeof item.currency === 'string') {
             item.amount = this.currencyService.round(Number(item.amount), item.currency);
           }
-          await this.validateAndSaveEntity(queryRunner.manager, TransactionEntity, item, profileId);
+          await this.saveTransactionWithRelations(queryRunner.manager, item, profileId);
           processedCount++;
         }
 
@@ -204,7 +308,7 @@ export class SyncService {
           if (item.amount !== undefined && typeof item.currency === 'string') {
             item.amount = this.currencyService.round(Number(item.amount), item.currency);
           }
-          await this.validateAndSaveEntity(queryRunner.manager, TransactionEntity, item, profileId);
+          await this.saveTransactionWithRelations(queryRunner.manager, item, profileId);
 
           // Reversal state propagation: mark original transaction as isReversed = true
           if (item.reversesTransactionId && typeof item.reversesTransactionId === 'string') {
@@ -279,7 +383,16 @@ export class SyncService {
     const [accounts, transactions, people, funds, collections, places, templates] =
       await Promise.all([
         this.accountRepository.find({ where: whereCondition, withDeleted: true }),
-        this.transactionRepository.find({ where: whereCondition, withDeleted: true }),
+        this.transactionRepository.find({
+          where: whereCondition,
+          relations: {
+            splitSources: true,
+            people: true,
+            tags: true,
+            attachments: true,
+          },
+          withDeleted: true,
+        }),
         this.personRepository.find({ where: whereCondition, withDeleted: true }),
         this.fundRepository.find({ where: whereCondition, withDeleted: true }),
         this.collectionRepository.find({ where: whereCondition, withDeleted: true }),

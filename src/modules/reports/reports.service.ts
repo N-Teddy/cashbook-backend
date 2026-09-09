@@ -23,7 +23,9 @@ export class ReportsService {
       .leftJoinAndSelect('tx.place', 'place')
       .leftJoinAndSelect('tx.tags', 'tags')
       .where('tx.profile_id = :profileId', { profileId })
-      .andWhere('tx.archived_at IS NULL');
+      .andWhere('tx.archived_at IS NULL')
+      .andWhere('tx.is_reversed = false')
+      .andWhere('tx.reverses_transaction_id IS NULL');
 
     if (query.startDate) {
       qb.andWhere('tx.date >= :startDate', { startDate: new Date(query.startDate) });

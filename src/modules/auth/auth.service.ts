@@ -1,3 +1,4 @@
+import * as crypto from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -9,7 +10,6 @@ import { OtpType } from '../../common/enums/otp-type.enum';
 import { CustomErrorException } from '../../common/exceptions/custom-error.exception';
 import { AuthResponse, AuthTokens } from '../../common/interfaces/auth.interface';
 import { parseDurationToMs } from '../../common/utils/time.util';
-import { ProfileEntity } from '../../database/entities/profile.entity';
 import { RefreshTokenEntity } from '../../database/entities/refresh-token.entity';
 import { UserEntity } from '../../database/entities/user.entity';
 import { ChangePasswordDto } from './dto/change-password.dto';
@@ -30,7 +30,6 @@ export class AuthService {
   constructor(
     @InjectRepository(UserEntity)
     private readonly userRepository: Repository<UserEntity>,
-    @InjectRepository(ProfileEntity) readonly _profileRepository: Repository<ProfileEntity>,
     @InjectRepository(RefreshTokenEntity)
     private readonly refreshTokenRepository: Repository<RefreshTokenEntity>,
     private readonly jwtService: JwtService,
@@ -286,28 +285,31 @@ export class AuthService {
       });
     }
 
-    // Find all non-revoked tokens for this user and verify the hash
-    const tokenRecords = await this.refreshTokenRepository.find({
-      where: { userId: payload.sub, isRevoked: false },
+    // Hash incoming refresh token with deterministic SHA-256 for O(1) indexed lookup
+    const tokenHash = crypto.createHash('sha256').update(tokenValue).digest('hex');
+
+    const matchedRecord = await this.refreshTokenRepository.findOne({
+      where: { tokenHash, userId: payload.sub },
     });
 
-    let matchedRecord: RefreshTokenEntity | null = null;
-    for (const record of tokenRecords) {
-      if (record.expiresAt >= new Date()) {
-        const isMatch = await bcrypt.compare(tokenValue, record.tokenHash);
-        if (isMatch) {
-          matchedRecord = record;
-          break;
-        }
-      }
+    if (!matchedRecord) {
+      throw new CustomErrorException(RESPONSE_CODES.TOKEN_EXPIRED, {
+        message: 'Invalid or expired refresh token.',
+      });
     }
 
-    if (!matchedRecord) {
-      // Possible token reuse attack — revoke all tokens for safety
+    if (matchedRecord.isRevoked) {
+      // Possible token reuse attack — revoke all sessions for safety and bump tokenVersion
       await this.refreshTokenRepository.update({ userId: payload.sub }, { isRevoked: true });
       await this.userRepository.increment({ id: payload.sub }, 'tokenVersion', 1);
       throw new CustomErrorException(RESPONSE_CODES.TOKEN_EXPIRED, {
-        message: 'Refresh token invalid or already used. All sessions revoked for security.',
+        message: 'Refresh token already used. All sessions revoked for security.',
+      });
+    }
+
+    if (matchedRecord.expiresAt < new Date()) {
+      throw new CustomErrorException(RESPONSE_CODES.TOKEN_EXPIRED, {
+        message: 'Refresh token has expired.',
       });
     }
 
@@ -478,7 +480,7 @@ export class AuthService {
       algorithm: 'HS256',
     });
 
-    const tokenHash = await bcrypt.hash(refreshToken, this.configService.saltRoundsPassword);
+    const tokenHash = crypto.createHash('sha256').update(refreshToken).digest('hex');
     const refreshDurationMs = parseDurationToMs(this.configService.jwtRefreshExpiration);
     const expiresAt = new Date(Date.now() + refreshDurationMs);
 

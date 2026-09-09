@@ -121,12 +121,26 @@ export class PeopleService {
    * Business Rule: Zero-debt constraint - Person must have net zero balance to be soft deleted.
    */
   async delete(profileId: string, id: string): Promise<{ message: string }> {
-    await this.findOne(profileId, id);
+    const person = await this.findOne(profileId, id);
 
     const debtSummary = await this.ledgerService.getPersonDebtSummary(profileId, id);
     if (Math.abs(debtSummary.netBalance) > 0.001) {
       throw new BadRequestException(
         `Cannot delete person with active debt balance (${debtSummary.netBalance.toFixed(2)}). Settle or write off remaining debt before deleting.`,
+      );
+    }
+
+    // Invariant: Contacts with transaction history must be archived, never deleted.
+    const txCount = await this.personRepository.manager
+      .createQueryBuilder()
+      .select('1')
+      .from('transaction_people', 'tp')
+      .where('tp.person_id = :personId', { personId: id })
+      .getCount();
+
+    if (txCount > 0) {
+      throw new BadRequestException(
+        `Cannot delete contact '${person.name}' because they have ${txCount} associated transaction(s). Please archive them instead to preserve financial history.`,
       );
     }
 

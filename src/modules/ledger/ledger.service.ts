@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import Decimal from 'decimal.js';
-import { EntityManager, IsNull, Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { TransactionType } from '../../common/enums/transaction-type.enum';
 import {
   AccountEntity,
@@ -69,16 +69,27 @@ export class LedgerService {
     const txRepo = this.getTxRepo(manager);
     const splitRepo = this.getSplitRepo(manager);
 
-    // 1. Inflows to account (Primary account on non-reversed INCOME or positive ADJUSTMENT)
+    // 1. Inflows to account (Primary account on non-reversed INCOME, CONTRIBUTION, negative DEBT/GIFT, or positive ADJUSTMENT)
     const inflowsResult = await txRepo
       .createQueryBuilder('t')
-      .select('COALESCE(SUM(t.amount), 0)', 'sum')
+      .select(
+        `COALESCE(SUM(
+          CASE
+            WHEN t.type IN (:...stdInflows) THEN t.amount
+            WHEN t.type = :adjType AND t.amount > 0 THEN t.amount
+            WHEN t.type IN (:...negInflows) AND t.amount < 0 THEN ABS(t.amount)
+            ELSE 0
+          END
+        ), 0)`,
+        'sum',
+      )
       .where('t.profile_id = :profileId', { profileId })
       .andWhere('t.account_id = :accountId', { accountId })
       .andWhere('t.is_reversed = false')
       .andWhere('t.reverses_transaction_id IS NULL')
-      .andWhere('(t.type IN (:...inflowTypes) OR (t.type = :adjType AND t.amount > 0))', {
-        inflowTypes: [TransactionType.INCOME, TransactionType.CONTRIBUTION],
+      .setParameters({
+        stdInflows: [TransactionType.INCOME, TransactionType.CONTRIBUTION],
+        negInflows: [TransactionType.DEBT, TransactionType.GIFT],
         adjType: TransactionType.ADJUSTMENT,
       })
       .getRawOne();
@@ -89,14 +100,26 @@ export class LedgerService {
     const primaryOutflowsResult = await txRepo
       .createQueryBuilder('t')
       .leftJoin('t.splitSources', 'ss')
-      .select('COALESCE(SUM(t.amount), 0)', 'sum')
+      .select(
+        `COALESCE(SUM(
+          CASE
+            WHEN t.type IN (:...stdOutflows) THEN ABS(t.amount)
+            WHEN t.type = :adjType AND t.amount < 0 THEN ABS(t.amount)
+            ELSE 0
+          END
+        ), 0)`,
+        'sum',
+      )
       .where('t.profile_id = :profileId', { profileId })
       .andWhere('t.account_id = :accountId', { accountId })
       .andWhere('t.is_reversed = false')
       .andWhere('t.reverses_transaction_id IS NULL')
       .andWhere('ss.id IS NULL') // No split sources
-      .andWhere('(t.type IN (:...outflowTypes) OR (t.type = :adjType AND t.amount < 0))', {
-        outflowTypes: [
+      .andWhere(
+        '((t.type IN (:...stdOutflows) AND t.amount > 0) OR (t.type = :adjType AND t.amount < 0))',
+      )
+      .setParameters({
+        stdOutflows: [
           TransactionType.EXPENSE,
           TransactionType.TRANSFER,
           TransactionType.DEBT,
@@ -136,6 +159,95 @@ export class LedgerService {
   }
 
   /**
+   * Batched retrieval of all account balances for a profile space.
+   * Eliminates N+1 query loops on dashboard loads.
+   */
+  async getAccountBalances(
+    profileId: string,
+    manager?: EntityManager,
+  ): Promise<Map<string, number>> {
+    const txRepo = this.getTxRepo(manager);
+    const splitRepo = this.getSplitRepo(manager);
+
+    const primaryResults: Array<{ account_id: string; net: string }> = await txRepo
+      .createQueryBuilder('t')
+      .leftJoin('t.splitSources', 'ss')
+      .select('t.account_id', 'account_id')
+      .addSelect(
+        `COALESCE(SUM(
+          CASE
+            WHEN t.type IN (:...stdInflows) THEN t.amount
+            WHEN t.type = :adjType AND t.amount > 0 THEN t.amount
+            WHEN t.type IN (:...negInflows) AND t.amount < 0 THEN ABS(t.amount)
+            WHEN ss.id IS NULL AND t.type IN (:...stdOutflows) AND t.amount > 0 THEN -ABS(t.amount)
+            WHEN ss.id IS NULL AND t.type = :adjType AND t.amount < 0 THEN -ABS(t.amount)
+            ELSE 0
+          END
+        ), 0)`,
+        'net',
+      )
+      .where('t.profile_id = :profileId', { profileId })
+      .andWhere('t.is_reversed = false')
+      .andWhere('t.reverses_transaction_id IS NULL')
+      .groupBy('t.account_id')
+      .setParameters({
+        stdInflows: [TransactionType.INCOME, TransactionType.CONTRIBUTION],
+        negInflows: [TransactionType.DEBT, TransactionType.GIFT],
+        stdOutflows: [
+          TransactionType.EXPENSE,
+          TransactionType.TRANSFER,
+          TransactionType.DEBT,
+          TransactionType.GIFT,
+        ],
+        adjType: TransactionType.ADJUSTMENT,
+      })
+      .getRawMany();
+
+    const splitResults: Array<{ account_id: string; sum: string }> = await splitRepo
+      .createQueryBuilder('ss')
+      .innerJoin('ss.transaction', 't')
+      .select('ss.account_id', 'account_id')
+      .addSelect('COALESCE(SUM(ss.amount), 0)', 'sum')
+      .where('t.profile_id = :profileId', { profileId })
+      .andWhere('t.is_reversed = false')
+      .andWhere('t.reverses_transaction_id IS NULL')
+      .groupBy('ss.account_id')
+      .getRawMany();
+
+    const splitMap = new Map<string, Decimal>();
+    for (const r of splitResults) {
+      splitMap.set(r.account_id, new Decimal(r.sum || '0'));
+    }
+
+    const accounts = await (manager
+      ? manager.getRepository(AccountEntity)
+      : this.accountRepository
+    ).find({
+      where: { profileId },
+      select: { id: true, currency: true },
+    });
+
+    const balanceMap = new Map<string, number>();
+    const accountCurrencyMap = new Map(accounts.map((a) => [a.id, a.currency]));
+
+    for (const r of primaryResults) {
+      const net = new Decimal(r.net || '0');
+      const splits = splitMap.get(r.account_id) || new Decimal(0);
+      const raw = net.minus(splits).toNumber();
+      const curr = accountCurrencyMap.get(r.account_id) || 'USD';
+      balanceMap.set(r.account_id, this.currencyService.round(raw, curr));
+    }
+
+    for (const acc of accounts) {
+      if (!balanceMap.has(acc.id)) {
+        balanceMap.set(acc.id, 0);
+      }
+    }
+
+    return balanceMap;
+  }
+
+  /**
    * Derives the dynamic net balance of a logical fund bucket.
    * Incorporates contributions, incomes, fund transfers, and adjustments.
    */
@@ -163,20 +275,62 @@ export class LedgerService {
 
     const fundOutflowsResult = await txRepo
       .createQueryBuilder('t')
-      .select('COALESCE(SUM(t.amount), 0)', 'sum')
+      .select('COALESCE(SUM(ABS(t.amount)), 0)', 'sum')
       .where('t.profile_id = :profileId', { profileId })
       .andWhere('t.fund_id = :fundId', { fundId })
       .andWhere('t.is_reversed = false')
       .andWhere('t.reverses_transaction_id IS NULL')
-      .andWhere('(t.type IN (:...outflowTypes) OR (t.type = :adjType AND t.amount < 0))', {
-        outflowTypes: [TransactionType.EXPENSE, TransactionType.TRANSFER],
-        adjType: TransactionType.ADJUSTMENT,
-      })
+      .andWhere(
+        '((t.type IN (:...outflowTypes) AND t.amount > 0) OR (t.type = :adjType AND t.amount < 0))',
+        {
+          outflowTypes: [TransactionType.EXPENSE, TransactionType.TRANSFER],
+          adjType: TransactionType.ADJUSTMENT,
+        },
+      )
       .getRawOne();
 
     const fundOutflows = new Decimal(fundOutflowsResult?.sum || '0');
 
     return fundInflows.minus(fundOutflows).toNumber();
+  }
+
+  /**
+   * Batched retrieval of all fund balances for a profile space.
+   */
+  async getFundBalances(profileId: string, manager?: EntityManager): Promise<Map<string, number>> {
+    const txRepo = this.getTxRepo(manager);
+
+    const results: Array<{ fund_id: string; net: string }> = await txRepo
+      .createQueryBuilder('t')
+      .select('t.fund_id', 'fund_id')
+      .addSelect(
+        `COALESCE(SUM(
+          CASE
+            WHEN t.type IN (:...inflowTypes) OR (t.type = :adjType AND t.amount > 0) THEN t.amount
+            WHEN (t.type IN (:...outflowTypes) AND t.amount > 0) OR (t.type = :adjType AND t.amount < 0) THEN -ABS(t.amount)
+            ELSE 0
+          END
+        ), 0)`,
+        'net',
+      )
+      .where('t.profile_id = :profileId', { profileId })
+      .andWhere('t.fund_id IS NOT NULL')
+      .andWhere('t.is_reversed = false')
+      .andWhere('t.reverses_transaction_id IS NULL')
+      .groupBy('t.fund_id')
+      .setParameters({
+        inflowTypes: [TransactionType.CONTRIBUTION, TransactionType.INCOME],
+        outflowTypes: [TransactionType.EXPENSE, TransactionType.TRANSFER],
+        adjType: TransactionType.ADJUSTMENT,
+      })
+      .getRawMany();
+
+    const balanceMap = new Map<string, number>();
+    for (const r of results) {
+      balanceMap.set(r.fund_id, new Decimal(r.net || '0').toNumber());
+    }
+
+    return balanceMap;
   }
 
   /**
@@ -208,16 +362,19 @@ export class LedgerService {
 
     const fundOutflowsResult = await txRepo
       .createQueryBuilder('t')
-      .select('COALESCE(SUM(t.amount), 0)', 'sum')
+      .select('COALESCE(SUM(ABS(t.amount)), 0)', 'sum')
       .where('t.profile_id = :profileId', { profileId })
       .andWhere('t.fund_id = :fundId', { fundId })
       .andWhere('t.account_id = :accountId', { accountId })
       .andWhere('t.is_reversed = false')
       .andWhere('t.reverses_transaction_id IS NULL')
-      .andWhere('(t.type IN (:...outflowTypes) OR (t.type = :adjType AND t.amount < 0))', {
-        outflowTypes: [TransactionType.EXPENSE, TransactionType.TRANSFER],
-        adjType: TransactionType.ADJUSTMENT,
-      })
+      .andWhere(
+        '((t.type IN (:...outflowTypes) AND t.amount > 0) OR (t.type = :adjType AND t.amount < 0))',
+        {
+          outflowTypes: [TransactionType.EXPENSE, TransactionType.TRANSFER],
+          adjType: TransactionType.ADJUSTMENT,
+        },
+      )
       .getRawOne();
 
     const fundOutflows = new Decimal(fundOutflowsResult?.sum || '0');
@@ -241,6 +398,7 @@ export class LedgerService {
    * Enforces:
    * - Gift Neutrality Rule: Transactions typed as GIFT are excluded from debt calculations.
    * - Write-Off Rule: WRITE_OFF transactions explicitly forgive outstanding debt.
+   * - Preserves debt integrity regardless of transaction archiving (People & Debt.md §6).
    */
   async getPersonDebtSummary(
     profileId: string,
@@ -265,7 +423,6 @@ export class LedgerService {
       .andWhere('p.id = :personId', { personId })
       .andWhere('t.is_reversed = false')
       .andWhere('t.reverses_transaction_id IS NULL')
-      .andWhere('t.archived_at IS NULL')
       .getMany();
 
     let totalLent = new Decimal(0);
@@ -276,7 +433,6 @@ export class LedgerService {
     for (const tx of transactions) {
       const amount = new Decimal(tx.amount || '0');
 
-      // GIFT neutrality: ignore completely for net debt balance
       if (tx.type === TransactionType.GIFT) {
         continue;
       }
@@ -312,6 +468,83 @@ export class LedgerService {
   }
 
   /**
+   * Batched aggregate of all debts across all contacts in a profile.
+   * Single-query performance optimization for Dashboard.
+   */
+  async getAllPeopleDebtSummary(
+    profileId: string,
+    manager?: EntityManager,
+  ): Promise<{ totalOwedToMe: number; totalIOwe: number; netDebt: number }> {
+    const txRepo = this.getTxRepo(manager);
+
+    const transactions = await txRepo
+      .createQueryBuilder('t')
+      .innerJoinAndSelect('t.people', 'p')
+      .where('t.profile_id = :profileId', { profileId })
+      .andWhere('t.is_reversed = false')
+      .andWhere('t.reverses_transaction_id IS NULL')
+      .getMany();
+
+    const personMap = new Map<
+      string,
+      { lent: Decimal; borrowed: Decimal; repaid: Decimal; writtenOff: Decimal }
+    >();
+
+    for (const tx of transactions) {
+      if (!tx.people || tx.people.length === 0) continue;
+      const amount = new Decimal(tx.amount || '0');
+      if (tx.type === TransactionType.GIFT) continue;
+
+      for (const person of tx.people) {
+        let entry = personMap.get(person.id);
+        if (!entry) {
+          entry = {
+            lent: new Decimal(0),
+            borrowed: new Decimal(0),
+            repaid: new Decimal(0),
+            writtenOff: new Decimal(0),
+          };
+          personMap.set(person.id, entry);
+        }
+
+        if (tx.type === TransactionType.DEBT) {
+          if (amount.isPositive()) {
+            entry.lent = entry.lent.plus(amount);
+          } else {
+            entry.borrowed = entry.borrowed.plus(amount.abs());
+          }
+        } else if (tx.type === TransactionType.TRANSFER || tx.type === TransactionType.ADJUSTMENT) {
+          if (amount.isPositive()) {
+            entry.repaid = entry.repaid.plus(amount);
+          } else {
+            entry.repaid = entry.repaid.minus(amount.abs());
+          }
+        } else if (tx.type === TransactionType.WRITE_OFF) {
+          entry.writtenOff = entry.writtenOff.plus(amount);
+        }
+      }
+    }
+
+    let totalOwedToMe = new Decimal(0);
+    let totalIOwe = new Decimal(0);
+
+    for (const entry of personMap.values()) {
+      const net = entry.lent.minus(entry.borrowed).minus(entry.repaid).minus(entry.writtenOff);
+      if (net.isPositive()) {
+        totalOwedToMe = totalOwedToMe.plus(net);
+      } else if (net.isNegative()) {
+        totalIOwe = totalIOwe.plus(net.abs());
+      }
+    }
+
+    return {
+      totalOwedToMe: totalOwedToMe.toNumber(),
+      totalIOwe: totalIOwe.toNumber(),
+      netDebt: totalOwedToMe.minus(totalIOwe).toNumber(),
+    };
+  }
+
+  /**
    * Dynamically aggregates financial metrics for a Collection.
    */
   async getCollectionSummary(
@@ -333,7 +566,7 @@ export class LedgerService {
     }
 
     const transactions = await txRepo.find({
-      where: { profileId, collectionId, isReversed: false, archivedAt: IsNull() },
+      where: { profileId, collectionId, isReversed: false },
     });
 
     let totalIncome = new Decimal(0);
