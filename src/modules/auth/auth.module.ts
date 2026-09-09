@@ -33,6 +33,6 @@ import { OtpService } from './otp.service';
   controllers: [AuthController],
   providers: [AuthService, GoogleAuthService, OtpService, JwtStrategy],
 
-  exports: [AuthService, JwtStrategy, PassportModule, JwtModule],
+  exports: [AuthService, OtpService, JwtStrategy, PassportModule, JwtModule],
 })
 export class AuthModule {}

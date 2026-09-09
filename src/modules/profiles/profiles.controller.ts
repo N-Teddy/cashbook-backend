@@ -21,12 +21,14 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { ProfileEntity } from '../../database/entities/profile.entity';
 import { UserEntity } from '../../database/entities/user.entity';
 import { ChangePinDto } from './dto/change-pin.dto';
 import { CreateProfileDto } from './dto/create-profile.dto';
+import { ResetPinDto } from './dto/reset-pin.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { VerifyPinDto } from './dto/verify-pin.dto';
 import { ProfilesService } from './profiles.service';
@@ -120,6 +122,31 @@ export class ProfilesController {
     @Body() dto: ChangePinDto,
   ): Promise<{ message: string }> {
     return this.profilesService.changePin(user.id, profileId, dto);
+  }
+
+  @Post(':id/forgot-pin')
+  @Throttle({ default: { ttl: 60000, limit: 30 } })
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Request profile PIN reset OTP code via email' })
+  @ApiResponse({ status: 200, description: 'PIN reset OTP dispatched.' })
+  async forgotPin(
+    @CurrentUser() user: UserEntity,
+    @Param('id') profileId: string,
+  ): Promise<{ message: string }> {
+    return this.profilesService.forgotPin(user, profileId);
+  }
+
+  @Post(':id/reset-pin')
+  @Throttle({ default: { ttl: 60000, limit: 30 } })
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Reset profile PIN using email OTP code' })
+  @ApiResponse({ status: 200, description: 'PIN reset successfully.' })
+  async resetPin(
+    @CurrentUser() user: UserEntity,
+    @Param('id') profileId: string,
+    @Body() dto: ResetPinDto,
+  ): Promise<{ message: string }> {
+    return this.profilesService.resetPin(user, profileId, dto);
   }
 
   @Post(':id/avatar')

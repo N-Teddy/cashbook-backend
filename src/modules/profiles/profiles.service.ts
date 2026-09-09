@@ -4,14 +4,17 @@ import * as bcrypt from 'bcrypt';
 import { Repository } from 'typeorm';
 import { AppConfigService } from '../../common/config/config.service';
 import { RESPONSE_CODES } from '../../common/constants/response-codes';
+import { OtpType } from '../../common/enums/otp-type.enum';
 import { CustomErrorException } from '../../common/exceptions/custom-error.exception';
 import { ProfileEntity } from '../../database/entities/profile.entity';
 import { TransactionEntity } from '../../database/entities/transaction.entity';
 import { UserEntity } from '../../database/entities/user.entity';
+import { OtpService } from '../auth/otp.service';
 import { CurrencyService } from '../reference/currency.service';
 import { UploadService } from '../upload/upload.service';
 import { ChangePinDto } from './dto/change-pin.dto';
 import { CreateProfileDto } from './dto/create-profile.dto';
+import { ResetPinDto } from './dto/reset-pin.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { VerifyPinDto } from './dto/verify-pin.dto';
 
@@ -27,6 +30,7 @@ export class ProfilesService {
     private readonly configService: AppConfigService,
     private readonly uploadService: UploadService,
     private readonly currencyService: CurrencyService,
+    private readonly otpService: OtpService,
   ) {}
 
   async createProfile(userId: string, dto: CreateProfileDto): Promise<ProfileEntity> {
@@ -113,13 +117,30 @@ export class ProfilesService {
       }
       profile.currency = targetCurrency;
     }
-    if (dto.isLockEnabled !== undefined) profile.isLockEnabled = dto.isLockEnabled;
-    if (dto.isBiometricEnabled !== undefined) profile.isBiometricEnabled = dto.isBiometricEnabled;
-
-    if (dto.pin && dto.isLockEnabled) {
+    if (dto.pin) {
+      if (profile.pinHash) {
+        throw new CustomErrorException(RESPONSE_CODES.BAD_REQUEST, {
+          message:
+            'Profile PIN is already configured. Use the change-pin or reset-pin endpoint to modify your PIN.',
+        });
+      }
       profile.pinHash = await bcrypt.hash(dto.pin, this.configService.saltRoundsPin);
+      profile.isLockEnabled = true;
     } else if (dto.isLockEnabled === false) {
-      profile.pinHash = null;
+      if (profile.pinHash) {
+        throw new CustomErrorException(RESPONSE_CODES.BAD_REQUEST, {
+          message:
+            'Cannot disable security lock on a PIN-protected profile directly. Change or reset your PIN first.',
+        });
+      }
+      profile.isLockEnabled = false;
+    } else if (dto.isLockEnabled === true) {
+      if (!profile.pinHash) {
+        throw new CustomErrorException(RESPONSE_CODES.BAD_REQUEST, {
+          message: 'A 4 or 6-digit numeric PIN is required when enabling profile security lock.',
+        });
+      }
+      profile.isLockEnabled = true;
     }
 
     if (dto.isDefault) {
@@ -218,6 +239,42 @@ export class ProfilesService {
     await this.profileRepository.save(profile);
 
     return { message: 'Profile PIN updated successfully.' };
+  }
+
+  async forgotPin(user: UserEntity, profileId: string): Promise<{ message: string }> {
+    const profile = await this.findProfileById(user.id, profileId);
+
+    if (!profile.isLockEnabled || !profile.pinHash) {
+      throw new CustomErrorException(RESPONSE_CODES.BAD_REQUEST, {
+        message: 'Security PIN lock is not configured on this profile.',
+      });
+    }
+
+    await this.otpService.generateAndSendOtp(user.email, OtpType.PIN_RESET);
+
+    return { message: RESPONSE_CODES.PIN_RESET_OTP_SENT.defaultMessage };
+  }
+
+  async resetPin(
+    user: UserEntity,
+    profileId: string,
+    dto: ResetPinDto,
+  ): Promise<{ message: string }> {
+    const profile = await this.findProfileById(user.id, profileId);
+
+    if (!profile.isLockEnabled || !profile.pinHash) {
+      throw new CustomErrorException(RESPONSE_CODES.BAD_REQUEST, {
+        message: 'Security PIN lock is not configured on this profile.',
+      });
+    }
+
+    await this.otpService.verifyOtp(user.email, dto.code, OtpType.PIN_RESET);
+
+    profile.pinHash = await bcrypt.hash(dto.newPin, this.configService.saltRoundsPin);
+    profile.isLockEnabled = true;
+    await this.profileRepository.save(profile);
+
+    return { message: RESPONSE_CODES.PIN_RESET_SUCCESS.defaultMessage };
   }
 
   async uploadAvatar(

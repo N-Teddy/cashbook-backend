@@ -222,6 +222,18 @@ export const RESPONSE_CODES = {
     defaultMessage: 'Profile switched successfully.',
     notificationStyle: 'success' as const,
   },
+  PIN_RESET_OTP_SENT: {
+    code: 3004,
+    messageKey: 'success.pinResetOtpSent',
+    defaultMessage: 'Profile PIN reset code has been sent to your email.',
+    notificationStyle: 'info' as const,
+  },
+  PIN_RESET_SUCCESS: {
+    code: 3005,
+    messageKey: 'success.pinResetSuccess',
+    defaultMessage: 'Profile PIN reset successfully.',
+    notificationStyle: 'success' as const,
+  },
   PROFILE_NOT_FOUND: {
     code: 3050,
     messageKey: 'error.profileNotFound',

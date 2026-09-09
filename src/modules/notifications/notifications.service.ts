@@ -72,6 +72,11 @@ export class NotificationsService {
       actionText =
         'Use the verification code below to confirm linking your email/password credentials:';
       templateName = 'account-linking';
+    } else if (type === OtpType.PIN_RESET) {
+      subject = 'Cashbook Profile PIN Reset Code';
+      title = 'Reset Your Profile PIN';
+      actionText = 'Use the security code below to reset your Cashbook profile security PIN:';
+      templateName = 'pin-reset';
     }
 
     const template = this.getTemplate(templateName);
