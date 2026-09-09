@@ -167,7 +167,11 @@ export class PeopleTransactionsService {
         description = description || `Repayment received from ${person.name}`;
       } else {
         // User pays back money owed to contact (Account Outflow)
-        const accountBalance = await this.ledgerService.getAccountBalance(profileId, dto.accountId, manager);
+        const accountBalance = await this.ledgerService.getAccountBalance(
+          profileId,
+          dto.accountId,
+          manager,
+        );
         if (accountBalance < dto.amount) {
           throw new BadRequestException(
             `Insufficient balance in account '${account.name}'. Current: ${accountBalance}, Required: ${dto.amount}`,
@@ -216,7 +220,11 @@ export class PeopleTransactionsService {
 
       if (dto.direction === GiftDirection.GIVEN) {
         // User gave gift to contact (Account Outflow)
-        const accountBalance = await this.ledgerService.getAccountBalance(profileId, dto.accountId, manager);
+        const accountBalance = await this.ledgerService.getAccountBalance(
+          profileId,
+          dto.accountId,
+          manager,
+        );
         if (accountBalance < dto.amount) {
           throw new BadRequestException(
             `Insufficient balance in account '${account.name}'. Current: ${accountBalance}, Required: ${dto.amount}`,

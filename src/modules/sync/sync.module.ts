@@ -9,6 +9,7 @@ import {
   TemplateEntity,
   TransactionEntity,
 } from '../../database/entities';
+import { LedgerModule } from '../ledger/ledger.module';
 import { SyncController } from './sync.controller';
 import { SyncService } from './sync.service';
 
@@ -23,6 +24,7 @@ import { SyncService } from './sync.service';
       PlaceEntity,
       TemplateEntity,
     ]),
+    LedgerModule,
   ],
   controllers: [SyncController],
   providers: [SyncService],

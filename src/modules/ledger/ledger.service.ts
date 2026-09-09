@@ -66,10 +66,8 @@ export class LedgerService {
     accountId: string,
     manager?: EntityManager,
   ): Promise<number> {
-    const txRepo = manager ? manager.getRepository(TransactionEntity) : this.transactionRepository;
-    const splitRepo = manager
-      ? manager.getRepository(TransactionSplitSourceEntity)
-      : this.splitSourceRepository;
+    const txRepo = this.getTxRepo(manager);
+    const splitRepo = this.getSplitRepo(manager);
 
     // 1. Inflows to account (Primary account on non-reversed INCOME or positive ADJUSTMENT)
     const inflowsResult = await txRepo
@@ -121,8 +119,8 @@ export class LedgerService {
       .andWhere('t.reverses_transaction_id IS NULL')
       .getRawOne();
 
-    const splitOutflows = parseFloat(splitOutflowsResult?.sum || '0');
-    const rawBalance = inflows - primaryOutflows - splitOutflows;
+    const splitOutflows = new Decimal(splitOutflowsResult?.sum || '0');
+    const rawBalance = inflows.minus(primaryOutflows).minus(splitOutflows).toNumber();
 
     const account = await (manager
       ? manager.getRepository(AccountEntity)
@@ -146,7 +144,7 @@ export class LedgerService {
     fundId: string,
     manager?: EntityManager,
   ): Promise<number> {
-    const txRepo = manager ? manager.getRepository(TransactionEntity) : this.transactionRepository;
+    const txRepo = this.getTxRepo(manager);
 
     const fundInflowsResult = await txRepo
       .createQueryBuilder('t')
@@ -190,7 +188,7 @@ export class LedgerService {
     accountId: string,
     manager?: EntityManager,
   ): Promise<number> {
-    const txRepo = manager ? manager.getRepository(TransactionEntity) : this.transactionRepository;
+    const txRepo = this.getTxRepo(manager);
 
     const fundInflowsResult = await txRepo
       .createQueryBuilder('t')
@@ -222,8 +220,8 @@ export class LedgerService {
       })
       .getRawOne();
 
-    const fundOutflows = parseFloat(fundOutflowsResult?.sum || '0');
-    const rawBalance = fundInflows - fundOutflows;
+    const fundOutflows = new Decimal(fundOutflowsResult?.sum || '0');
+    const rawBalance = fundInflows.minus(fundOutflows).toNumber();
 
     const account = await (manager
       ? manager.getRepository(AccountEntity)
@@ -250,7 +248,7 @@ export class LedgerService {
     manager?: EntityManager,
   ): Promise<PersonDebtSummary> {
     const personRepo = manager ? manager.getRepository(PersonEntity) : this.personRepository;
-    const txRepo = manager ? manager.getRepository(TransactionEntity) : this.transactionRepository;
+    const txRepo = this.getTxRepo(manager);
 
     const person = await personRepo.findOne({
       where: { id: personId, profileId },
@@ -324,7 +322,7 @@ export class LedgerService {
     const collectionRepo = manager
       ? manager.getRepository(CollectionEntity)
       : this.collectionRepository;
-    const txRepo = manager ? manager.getRepository(TransactionEntity) : this.transactionRepository;
+    const txRepo = this.getTxRepo(manager);
 
     const collection = await collectionRepo.findOne({
       where: { id: collectionId, profileId },
