@@ -1,24 +1,19 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import {
-  IsNotEmpty,
-  IsNumber,
-  IsOptional,
-  IsString,
-  IsUUID,
-  MaxLength,
-  Min,
-} from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import { IsSupportedCurrency, IsValidCurrencyAmount } from '../../reference/decorators';
 
 export class CreateContributionDto {
   @ApiProperty({ example: 25000, description: 'Contribution amount' })
   @IsNumber()
-  @Min(0.01)
+  @IsValidCurrencyAmount({ currencyField: 'currency' })
   amount: number;
 
   @ApiProperty({ example: 'XAF', description: 'Currency of the contribution' })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toUpperCase() : value))
   @IsString()
   @IsNotEmpty()
-  @MaxLength(10)
+  @IsSupportedCurrency()
   currency: string;
 
   @ApiPropertyOptional({

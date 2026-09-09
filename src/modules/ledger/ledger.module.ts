@@ -1,7 +1,9 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import {
+  AccountEntity,
   CollectionEntity,
+  FundEntity,
   PersonEntity,
   TransactionEntity,
   TransactionSplitSourceEntity,
@@ -15,6 +17,8 @@ import { LedgerService } from './ledger.service';
       TransactionSplitSourceEntity,
       PersonEntity,
       CollectionEntity,
+      AccountEntity,
+      FundEntity,
     ]),
   ],
   providers: [LedgerService],

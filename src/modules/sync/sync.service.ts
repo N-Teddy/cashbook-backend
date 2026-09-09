@@ -18,6 +18,7 @@ import {
   TransactionEntity,
 } from '../../database/entities';
 import { LedgerService } from '../ledger/ledger.service';
+import { CurrencyService } from '../reference/currency.service';
 import { SyncPullDto, SyncPushDto } from './dto';
 
 @Injectable()
@@ -39,6 +40,7 @@ export class SyncService {
     @InjectRepository(TemplateEntity)
     private readonly templateRepository: Repository<TemplateEntity>,
     private readonly ledgerService: LedgerService,
+    private readonly currencyService: CurrencyService,
   ) {}
 
   /**
@@ -195,6 +197,28 @@ export class SyncService {
         const affectedAccountIds = new Set(
           allTransactions.map((t) => t.accountId as string).filter(Boolean),
         );
+        for (const item of baseTransactions) {
+          if (item.amount !== undefined && typeof item.currency === 'string') {
+            item.amount = this.currencyService.round(Number(item.amount), item.currency);
+          }
+          await this.validateAndSaveEntity(queryRunner.manager, TransactionEntity, item, profileId);
+          processedCount++;
+        }
+
+        for (const item of reversalTransactions) {
+          if (item.amount !== undefined && typeof item.currency === 'string') {
+            item.amount = this.currencyService.round(Number(item.amount), item.currency);
+          }
+          // Reversal state propagation: mark original transaction as isReversed = true
+          if (item.reversesTransactionId && typeof item.reversesTransactionId === 'string') {
+            const original = await queryRunner.manager.findOne(TransactionEntity, {
+              where: { id: item.reversesTransactionId, profileId },
+            });
+            if (original) {
+              original.isReversed = true;
+              await queryRunner.manager.save(TransactionEntity, original);
+            }
+          }
 
         for (const accountId of affectedAccountIds) {
           const currentBalance = await this.ledgerService.getAccountBalance(

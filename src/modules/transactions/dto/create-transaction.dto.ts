@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsArray,
   IsDateString,
@@ -13,6 +13,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { TransactionType } from '../../../common/enums/transaction-type.enum';
+import { IsSupportedCurrency, IsValidCurrencyAmount } from '../../reference/decorators';
 
 export class CreateTransactionSplitSourceDto {
   @ApiProperty({
@@ -56,12 +57,14 @@ export class CreateTransactionDto {
 
   @ApiProperty({ description: 'Transaction amount (strictly > 0)', example: 3000 })
   @IsNumber()
-  @Min(0.01)
+  @IsValidCurrencyAmount({ currencyField: 'currency' })
   amount: number;
 
   @ApiProperty({ description: 'Currency code (must match profile base currency)', example: 'XAF' })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toUpperCase() : value))
   @IsString()
   @IsNotEmpty()
+  @IsSupportedCurrency()
   currency: string;
 
   @ApiProperty({

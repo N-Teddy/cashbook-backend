@@ -5,6 +5,7 @@ import { DEFAULT_SYNC_STATUS } from '../../common/constants/sync-status.constant
 import { AccountEntity } from '../../database/entities/account.entity';
 import { ProfileEntity } from '../../database/entities/profile.entity';
 import { LedgerService } from '../ledger/ledger.service';
+import { CurrencyService } from '../reference/currency.service';
 import { CreateAccountDto } from './dto/create-account.dto';
 import { QueryAccountsDto } from './dto/query-accounts.dto';
 import { UpdateAccountDto } from './dto/update-account.dto';
@@ -17,6 +18,7 @@ export class AccountsService {
     @InjectRepository(ProfileEntity)
     private readonly profileRepository: Repository<ProfileEntity>,
     private readonly ledgerService: LedgerService,
+    private readonly currencyService: CurrencyService,
   ) {}
 
   /**
@@ -71,7 +73,8 @@ export class AccountsService {
       throw new NotFoundException(`Profile with ID '${profileId}' not found`);
     }
 
-    // 1. Currency Lock Enforcement
+    // 1. Currency Lock & Validity Enforcement
+    this.currencyService.assertValidCurrency(dto.currency);
     if (profile.currency !== dto.currency) {
       throw new BadRequestException(
         `Account currency '${dto.currency}' must match profile base currency '${profile.currency}'`,

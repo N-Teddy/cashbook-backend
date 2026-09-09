@@ -18,6 +18,7 @@ import {
   TransactionSplitSourceEntity,
 } from '../../database/entities';
 import { LedgerService } from '../ledger/ledger.service';
+import { CurrencyService } from '../reference/currency.service';
 import { UploadService } from '../upload/upload.service';
 import {
   CreateTransactionDto,
@@ -51,6 +52,7 @@ export class TransactionsService {
     private readonly tagRepository: Repository<TagEntity>,
     private readonly ledgerService: LedgerService,
     private readonly uploadService: UploadService,
+    private readonly currencyService: CurrencyService,
   ) {}
 
   /**
@@ -195,6 +197,10 @@ export class TransactionsService {
       throw new NotFoundException(`Profile with ID '${profileId}' not found`);
     }
 
+    this.currencyService.assertValidCurrency(dto.currency);
+    this.currencyService.assertValidAmount(dto.amount, dto.currency);
+    dto.amount = this.currencyService.round(dto.amount, dto.currency);
+
     if (profile.currency !== dto.currency) {
       throw new BadRequestException(
         `Transaction currency '${dto.currency}' must match profile base currency '${profile.currency}'`,
@@ -310,9 +316,18 @@ export class TransactionsService {
         );
       }
 
+      // Validate and round split amounts
+      for (const s of splitSources) {
+        this.currencyService.assertValidAmount(s.amount, dto.currency);
+        s.amount = this.currencyService.round(s.amount, dto.currency);
+      }
+
       // Check sum matching
-      const totalSplit = splitSources.reduce((sum, s) => sum + s.amount, 0);
-      if (Math.abs(totalSplit - dto.amount) > 0.001) {
+      const totalSplit = this.currencyService.round(
+        splitSources.reduce((sum, s) => sum + s.amount, 0),
+        dto.currency,
+      );
+      if (Math.abs(totalSplit - dto.amount) > 0.0001) {
         throw new BadRequestException(
           `Sum of split funding sources (${totalSplit}) does not match total transaction amount (${dto.amount})`,
         );

@@ -8,6 +8,7 @@ import { CustomErrorException } from '../../common/exceptions/custom-error.excep
 import { ProfileEntity } from '../../database/entities/profile.entity';
 import { TransactionEntity } from '../../database/entities/transaction.entity';
 import { UserEntity } from '../../database/entities/user.entity';
+import { CurrencyService } from '../reference/currency.service';
 import { UploadService } from '../upload/upload.service';
 import { ChangePinDto } from './dto/change-pin.dto';
 import { CreateProfileDto } from './dto/create-profile.dto';
@@ -25,9 +26,12 @@ export class ProfilesService {
     private readonly transactionRepository: Repository<TransactionEntity>,
     private readonly configService: AppConfigService,
     private readonly uploadService: UploadService,
+    private readonly currencyService: CurrencyService,
   ) {}
 
   async createProfile(userId: string, dto: CreateProfileDto): Promise<ProfileEntity> {
+    this.currencyService.assertValidCountryCurrency(dto.country, dto.currency);
+
     const existingProfiles = await this.profileRepository.find({
       where: { userId },
     });
@@ -89,10 +93,17 @@ export class ProfilesService {
   ): Promise<ProfileEntity> {
     const profile = await this.findProfileById(userId, profileId);
 
+    const targetCountry = dto.country !== undefined ? dto.country.toUpperCase() : profile.country;
+    const targetCurrency =
+      dto.currency !== undefined ? dto.currency.toUpperCase() : profile.currency;
+    if (dto.country !== undefined || dto.currency !== undefined) {
+      this.currencyService.assertValidCountryCurrency(targetCountry, targetCurrency);
+    }
+
     if (dto.name !== undefined) profile.name = dto.name;
     if (dto.avatarUrl !== undefined) profile.avatarUrl = dto.avatarUrl;
-    if (dto.country !== undefined) profile.country = dto.country.toUpperCase();
-    if (dto.currency !== undefined && dto.currency.toUpperCase() !== profile.currency) {
+    if (dto.country !== undefined) profile.country = targetCountry;
+    if (dto.currency !== undefined && targetCurrency !== profile.currency) {
       const txCount = await this.transactionRepository.count({ where: { profileId } });
       if (txCount > 0) {
         throw new CustomErrorException(RESPONSE_CODES.BAD_REQUEST, {
@@ -100,7 +111,7 @@ export class ProfilesService {
             'Base currency cannot be changed after transactions have been recorded in this profile.',
         });
       }
-      profile.currency = dto.currency.toUpperCase();
+      profile.currency = targetCurrency;
     }
     if (dto.isLockEnabled !== undefined) profile.isLockEnabled = dto.isLockEnabled;
     if (dto.isBiometricEnabled !== undefined) profile.isBiometricEnabled = dto.isBiometricEnabled;

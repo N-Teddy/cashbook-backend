@@ -18,6 +18,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { PeopleModule } from './modules/people/people.module';
 import { PlacesModule } from './modules/places/places.module';
 import { ProfilesModule } from './modules/profiles/profiles.module';
+import { ReferenceModule } from './modules/reference/reference.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { SharedFundsModule } from './modules/shared-funds/shared-funds.module';
 import { SyncModule } from './modules/sync/sync.module';
@@ -59,6 +60,7 @@ import { UploadModule } from './modules/upload/upload.module';
     ReportsModule,
     TemplatesModule,
     LedgerModule,
+    ReferenceModule,
   ],
   providers: [
     {

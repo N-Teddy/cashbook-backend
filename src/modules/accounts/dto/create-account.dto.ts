@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import {
   IsBoolean,
   IsEnum,
@@ -10,6 +11,7 @@ import {
   Min,
 } from 'class-validator';
 import { AccountType } from '../../../common/enums/account-type.enum';
+import { IsSupportedCurrency } from '../../reference/decorators';
 
 export class CreateAccountDto {
   @ApiProperty({ example: 'Main Bank Account', description: 'Account display name' })
@@ -30,9 +32,10 @@ export class CreateAccountDto {
     example: 'XAF',
     description: 'Account currency (must match profile base currency)',
   })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toUpperCase() : value))
   @IsString()
   @IsNotEmpty()
-  @MaxLength(10)
+  @IsSupportedCurrency()
   currency: string;
 
   @ApiPropertyOptional({ example: '1234567890', description: 'Account or phone number associated' })

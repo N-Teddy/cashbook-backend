@@ -10,6 +10,7 @@ import {
   TransactionEntity,
 } from '../../database/entities';
 import { LedgerService } from '../ledger/ledger.service';
+import { CurrencyService } from '../reference/currency.service';
 import { DepositFundDto, TransferFundBalanceDto, WithdrawFundDto } from './dto';
 
 @Injectable()
@@ -27,6 +28,7 @@ export class FundsTransactionsService {
     private readonly personRepository: Repository<PersonEntity>,
     private readonly ledgerService: LedgerService,
     private readonly dataSource: DataSource,
+    private readonly currencyService: CurrencyService,
   ) {}
 
   /**
@@ -88,6 +90,9 @@ export class FundsTransactionsService {
           `Destination account '${dto.toAccountId}' not found or is archived`,
         );
       }
+
+      this.currencyService.assertValidAmount(dto.amount, fromAccount.currency);
+      dto.amount = this.currencyService.round(dto.amount, fromAccount.currency);
 
       // Verify fund balance in source account inside transaction
       const fundBalanceInSourceAccount = await this.ledgerService.getFundBalanceInAccount(
@@ -204,12 +209,15 @@ export class FundsTransactionsService {
       category = foundCategory;
     }
 
+    this.currencyService.assertValidAmount(dto.amount, account.currency);
+    const validAmount = this.currencyService.round(dto.amount, account.currency);
+
     const transaction = this.transactionRepository.create({
       profileId,
       accountId: account.id,
       fundId: fund.id,
       type: TransactionType.CONTRIBUTION,
-      amount: dto.amount,
+      amount: validAmount,
       currency: account.currency,
       categorySlug: category?.slug,
       date: dto.date ? new Date(dto.date) : new Date(),
@@ -245,6 +253,9 @@ export class FundsTransactionsService {
       if (!account) {
         throw new NotFoundException(`Account with ID '${dto.accountId}' not found or is archived`);
       }
+
+      this.currencyService.assertValidAmount(dto.amount, account.currency);
+      dto.amount = this.currencyService.round(dto.amount, account.currency);
 
       // 1. Verify physical account balance inside transaction
       const currentAccountBalance = await this.ledgerService.getAccountBalance(

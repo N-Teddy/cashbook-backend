@@ -4,11 +4,13 @@ import Decimal from 'decimal.js';
 import { EntityManager, IsNull, Repository } from 'typeorm';
 import { TransactionType } from '../../common/enums/transaction-type.enum';
 import {
+  AccountEntity,
   CollectionEntity,
   PersonEntity,
   TransactionEntity,
   TransactionSplitSourceEntity,
 } from '../../database/entities';
+import { CurrencyService } from '../reference/currency.service';
 
 export interface PersonDebtSummary {
   personId: string;
@@ -39,6 +41,9 @@ export class LedgerService {
     private readonly personRepository: Repository<PersonEntity>,
     @InjectRepository(CollectionEntity)
     private readonly collectionRepository: Repository<CollectionEntity>,
+    @InjectRepository(AccountEntity)
+    private readonly accountRepository: Repository<AccountEntity>,
+    private readonly currencyService: CurrencyService,
   ) {}
 
   private getTxRepo(manager?: EntityManager): Repository<TransactionEntity> {
@@ -116,9 +121,20 @@ export class LedgerService {
       .andWhere('t.reverses_transaction_id IS NULL')
       .getRawOne();
 
-    const splitOutflows = new Decimal(splitOutflowsResult?.sum || '0');
+    const splitOutflows = parseFloat(splitOutflowsResult?.sum || '0');
+    const rawBalance = inflows - primaryOutflows - splitOutflows;
 
-    return inflows.minus(primaryOutflows).minus(splitOutflows).toNumber();
+    const account = await (manager
+      ? manager.getRepository(AccountEntity)
+      : this.accountRepository
+    ).findOne({
+      where: { id: accountId, profileId },
+      select: { currency: true },
+    });
+
+    return account
+      ? this.currencyService.round(rawBalance, account.currency)
+      : Number(rawBalance.toFixed(2));
   }
 
   /**
@@ -206,9 +222,20 @@ export class LedgerService {
       })
       .getRawOne();
 
-    const fundOutflows = new Decimal(fundOutflowsResult?.sum || '0');
+    const fundOutflows = parseFloat(fundOutflowsResult?.sum || '0');
+    const rawBalance = fundInflows - fundOutflows;
 
-    return fundInflows.minus(fundOutflows).toNumber();
+    const account = await (manager
+      ? manager.getRepository(AccountEntity)
+      : this.accountRepository
+    ).findOne({
+      where: { id: accountId, profileId },
+      select: { currency: true },
+    });
+
+    return account
+      ? this.currencyService.round(rawBalance, account.currency)
+      : Number(rawBalance.toFixed(2));
   }
 
   /**

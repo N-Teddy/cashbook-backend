@@ -10,6 +10,7 @@ import {
   TransactionEntity,
 } from '../../database/entities';
 import { LedgerService } from '../ledger/ledger.service';
+import { CurrencyService } from '../reference/currency.service';
 import { QueryTransactionsDto } from '../transactions/dto';
 import {
   BorrowMoneyDto,
@@ -31,6 +32,7 @@ export class PeopleTransactionsService {
     @InjectRepository(ProfileEntity)
     private readonly profileRepository: Repository<ProfileEntity>,
     private readonly ledgerService: LedgerService,
+    private readonly currencyService: CurrencyService,
   ) {}
 
   /**
@@ -76,7 +78,14 @@ export class PeopleTransactionsService {
         throw new NotFoundException(`Account with ID '${dto.accountId}' not found`);
       }
 
-      const accountBalance = await this.ledgerService.getAccountBalance(profileId, dto.accountId, manager);
+      this.currencyService.assertValidAmount(dto.amount, account.currency);
+      dto.amount = this.currencyService.round(dto.amount, account.currency);
+
+      const accountBalance = await this.ledgerService.getAccountBalance(
+        profileId,
+        dto.accountId,
+        manager,
+      );
       if (accountBalance < dto.amount) {
         throw new BadRequestException(
           `Insufficient balance in account '${account.name}'. Current: ${accountBalance}, Required: ${dto.amount}`,
@@ -108,6 +117,9 @@ export class PeopleTransactionsService {
   ): Promise<TransactionEntity> {
     const person = await this.findPersonOrThrow(profileId, personId);
     const account = await this.findAccountOrThrow(profileId, dto.accountId);
+
+    this.currencyService.assertValidAmount(dto.amount, account.currency);
+    dto.amount = this.currencyService.round(dto.amount, account.currency);
 
     const transaction = this.transactionRepository.create({
       profileId,
@@ -142,6 +154,9 @@ export class PeopleTransactionsService {
       if (!account) {
         throw new NotFoundException(`Account with ID '${dto.accountId}' not found`);
       }
+
+      this.currencyService.assertValidAmount(dto.amount, account.currency);
+      dto.amount = this.currencyService.round(dto.amount, account.currency);
 
       let amount = dto.amount;
       let description = dto.notes;
@@ -192,6 +207,9 @@ export class PeopleTransactionsService {
       if (!account) {
         throw new NotFoundException(`Account with ID '${dto.accountId}' not found`);
       }
+
+      this.currencyService.assertValidAmount(dto.amount, account.currency);
+      dto.amount = this.currencyService.round(dto.amount, account.currency);
 
       let amount = dto.amount;
       let description = dto.notes;
@@ -259,11 +277,15 @@ export class PeopleTransactionsService {
       throw new NotFoundException(`No active account found for profile '${profileId}'`);
     }
 
+    const targetCurrency = profile?.currency || defaultAccount.currency || 'XAF';
+    this.currencyService.assertValidAmount(writeOffAmount, targetCurrency);
+    writeOffAmount = this.currencyService.round(writeOffAmount, targetCurrency);
+
     const transaction = this.transactionRepository.create({
       profileId,
       type: TransactionType.WRITE_OFF,
       amount: writeOffAmount,
-      currency: profile?.currency || defaultAccount.currency || 'XAF',
+      currency: targetCurrency,
       date: dto.date ? new Date(dto.date) : new Date(),
       description: dto.notes,
       accountId: defaultAccount.id,

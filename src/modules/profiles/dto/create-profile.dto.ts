@@ -1,5 +1,11 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsBoolean, IsNotEmpty, IsOptional, IsString, Length, Matches } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsBoolean, IsNotEmpty, IsOptional, IsString, Matches } from 'class-validator';
+import {
+  IsSupportedCountry,
+  IsSupportedCurrency,
+  IsValidCountryCurrency,
+} from '../../reference/decorators';
 
 export class CreateProfileDto {
   @ApiProperty({ example: 'Personal', description: 'Profile display name' })
@@ -13,13 +19,16 @@ export class CreateProfileDto {
   avatarUrl?: string;
 
   @ApiProperty({ example: 'CM', description: '2-letter country ISO code' })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toUpperCase() : value))
   @IsString()
-  @Length(2, 2)
+  @IsSupportedCountry()
   country: string;
 
   @ApiProperty({ example: 'XAF', description: '3-letter currency ISO code' })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toUpperCase() : value))
   @IsString()
-  @Length(3, 3)
+  @IsSupportedCurrency()
+  @IsValidCountryCurrency('country')
   currency: string;
 
   @ApiProperty({ example: false, required: false })
