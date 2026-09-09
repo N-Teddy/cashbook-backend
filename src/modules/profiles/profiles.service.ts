@@ -6,6 +6,7 @@ import { AppConfigService } from '../../common/config/config.service';
 import { RESPONSE_CODES } from '../../common/constants/response-codes';
 import { CustomErrorException } from '../../common/exceptions/custom-error.exception';
 import { ProfileEntity } from '../../database/entities/profile.entity';
+import { TransactionEntity } from '../../database/entities/transaction.entity';
 import { UserEntity } from '../../database/entities/user.entity';
 import { UploadService } from '../upload/upload.service';
 import { ChangePinDto } from './dto/change-pin.dto';
@@ -20,6 +21,8 @@ export class ProfilesService {
     private readonly profileRepository: Repository<ProfileEntity>,
     @InjectRepository(UserEntity)
     private readonly userRepository: Repository<UserEntity>,
+    @InjectRepository(TransactionEntity)
+    private readonly transactionRepository: Repository<TransactionEntity>,
     private readonly configService: AppConfigService,
     private readonly uploadService: UploadService,
   ) {}
@@ -89,7 +92,16 @@ export class ProfilesService {
     if (dto.name !== undefined) profile.name = dto.name;
     if (dto.avatarUrl !== undefined) profile.avatarUrl = dto.avatarUrl;
     if (dto.country !== undefined) profile.country = dto.country.toUpperCase();
-    if (dto.currency !== undefined) profile.currency = dto.currency.toUpperCase();
+    if (dto.currency !== undefined && dto.currency.toUpperCase() !== profile.currency) {
+      const txCount = await this.transactionRepository.count({ where: { profileId } });
+      if (txCount > 0) {
+        throw new CustomErrorException(RESPONSE_CODES.BAD_REQUEST, {
+          message:
+            'Base currency cannot be changed after transactions have been recorded in this profile.',
+        });
+      }
+      profile.currency = dto.currency.toUpperCase();
+    }
     if (dto.isLockEnabled !== undefined) profile.isLockEnabled = dto.isLockEnabled;
     if (dto.isBiometricEnabled !== undefined) profile.isBiometricEnabled = dto.isBiometricEnabled;
 
@@ -175,7 +187,12 @@ export class ProfilesService {
   ): Promise<{ message: string }> {
     const profile = await this.findProfileById(userId, profileId);
 
-    if (profile.pinHash && dto.oldPin) {
+    if (profile.pinHash) {
+      if (!dto.oldPin) {
+        throw new CustomErrorException(RESPONSE_CODES.BAD_REQUEST, {
+          message: 'Current profile PIN is required to change PIN.',
+        });
+      }
       const isValid = await bcrypt.compare(dto.oldPin, profile.pinHash);
       if (!isValid) {
         throw new CustomErrorException(RESPONSE_CODES.INVALID_CREDENTIALS, {

@@ -139,7 +139,6 @@ export class PeopleTransactionsService {
         where: { id: dto.accountId, profileId },
         lock: { mode: 'pessimistic_write' },
       });
-
       if (!account) {
         throw new NotFoundException(`Account with ID '${dto.accountId}' not found`);
       }
@@ -190,7 +189,6 @@ export class PeopleTransactionsService {
         where: { id: dto.accountId, profileId },
         lock: { mode: 'pessimistic_write' },
       });
-
       if (!account) {
         throw new NotFoundException(`Account with ID '${dto.accountId}' not found`);
       }

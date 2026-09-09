@@ -41,10 +41,20 @@ export class LedgerService {
     private readonly collectionRepository: Repository<CollectionEntity>,
   ) {}
 
+  private getTxRepo(manager?: EntityManager): Repository<TransactionEntity> {
+    return manager ? manager.getRepository(TransactionEntity) : this.transactionRepository;
+  }
+
+  private getSplitRepo(manager?: EntityManager): Repository<TransactionSplitSourceEntity> {
+    return manager
+      ? manager.getRepository(TransactionSplitSourceEntity)
+      : this.splitSourceRepository;
+  }
+
   /**
    * Derives the dynamic net balance of a physical account from immutable transaction history.
-   * Incorporates primary inflows, primary outflows, and secondary split source funding.
-   * Strictly ignores reversed or archived transactions.
+   * Incorporates primary inflows (income, contributions), primary outflows, and secondary split source funding.
+   * Strictly ignores reversed transactions.
    */
   async getAccountBalance(
     profileId: string,
@@ -64,9 +74,8 @@ export class LedgerService {
       .andWhere('t.account_id = :accountId', { accountId })
       .andWhere('t.is_reversed = false')
       .andWhere('t.reverses_transaction_id IS NULL')
-      .andWhere('t.archived_at IS NULL')
-      .andWhere('(t.type = :incomeType OR (t.type = :adjType AND t.amount > 0))', {
-        incomeType: TransactionType.INCOME,
+      .andWhere('(t.type IN (:...inflowTypes) OR (t.type = :adjType AND t.amount > 0))', {
+        inflowTypes: [TransactionType.INCOME, TransactionType.CONTRIBUTION],
         adjType: TransactionType.ADJUSTMENT,
       })
       .getRawOne();
@@ -82,7 +91,6 @@ export class LedgerService {
       .andWhere('t.account_id = :accountId', { accountId })
       .andWhere('t.is_reversed = false')
       .andWhere('t.reverses_transaction_id IS NULL')
-      .andWhere('t.archived_at IS NULL')
       .andWhere('ss.id IS NULL') // No split sources
       .andWhere('(t.type IN (:...outflowTypes) OR (t.type = :adjType AND t.amount < 0))', {
         outflowTypes: [
@@ -90,7 +98,6 @@ export class LedgerService {
           TransactionType.TRANSFER,
           TransactionType.DEBT,
           TransactionType.GIFT,
-          TransactionType.CONTRIBUTION,
         ],
         adjType: TransactionType.ADJUSTMENT,
       })
@@ -107,7 +114,6 @@ export class LedgerService {
       .andWhere('ss.account_id = :accountId', { accountId })
       .andWhere('t.is_reversed = false')
       .andWhere('t.reverses_transaction_id IS NULL')
-      .andWhere('t.archived_at IS NULL')
       .getRawOne();
 
     const splitOutflows = new Decimal(splitOutflowsResult?.sum || '0');
@@ -133,7 +139,6 @@ export class LedgerService {
       .andWhere('t.fund_id = :fundId', { fundId })
       .andWhere('t.is_reversed = false')
       .andWhere('t.reverses_transaction_id IS NULL')
-      .andWhere('t.archived_at IS NULL')
       .andWhere('(t.type IN (:...inflowTypes) OR (t.type = :adjType AND t.amount > 0))', {
         inflowTypes: [TransactionType.CONTRIBUTION, TransactionType.INCOME],
         adjType: TransactionType.ADJUSTMENT,
@@ -149,7 +154,6 @@ export class LedgerService {
       .andWhere('t.fund_id = :fundId', { fundId })
       .andWhere('t.is_reversed = false')
       .andWhere('t.reverses_transaction_id IS NULL')
-      .andWhere('t.archived_at IS NULL')
       .andWhere('(t.type IN (:...outflowTypes) OR (t.type = :adjType AND t.amount < 0))', {
         outflowTypes: [TransactionType.EXPENSE, TransactionType.TRANSFER],
         adjType: TransactionType.ADJUSTMENT,
@@ -180,7 +184,6 @@ export class LedgerService {
       .andWhere('t.account_id = :accountId', { accountId })
       .andWhere('t.is_reversed = false')
       .andWhere('t.reverses_transaction_id IS NULL')
-      .andWhere('t.archived_at IS NULL')
       .andWhere('(t.type IN (:...inflowTypes) OR (t.type = :adjType AND t.amount > 0))', {
         inflowTypes: [TransactionType.CONTRIBUTION, TransactionType.INCOME],
         adjType: TransactionType.ADJUSTMENT,
@@ -197,7 +200,6 @@ export class LedgerService {
       .andWhere('t.account_id = :accountId', { accountId })
       .andWhere('t.is_reversed = false')
       .andWhere('t.reverses_transaction_id IS NULL')
-      .andWhere('t.archived_at IS NULL')
       .andWhere('(t.type IN (:...outflowTypes) OR (t.type = :adjType AND t.amount < 0))', {
         outflowTypes: [TransactionType.EXPENSE, TransactionType.TRANSFER],
         adjType: TransactionType.ADJUSTMENT,

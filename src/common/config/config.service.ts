@@ -45,8 +45,7 @@ export class AppConfigService {
   }
 
   get dbSynchronize(): boolean {
-    if (this.isProduction) return false;
-    return this.configService.get<boolean>('DB_SYNCHRONIZE', false);
+    return this.configService.get<boolean>('DB_SYNCHRONIZE', true);
   }
 
   get dbLogging(): boolean {

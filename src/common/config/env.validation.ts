@@ -10,7 +10,7 @@ export const envValidationSchema = Joi.object({
   DB_USERNAME: Joi.string().default('postgres'),
   DB_PASSWORD: Joi.string().required(),
   DB_DATABASE: Joi.string().default('cashbook_db'),
-  DB_SYNCHRONIZE: Joi.boolean().default(false),
+  DB_SYNCHRONIZE: Joi.boolean().default(true),
   DB_LOGGING: Joi.boolean().default(false),
 
   SWAGGER_PREFIX: Joi.string().default('docs/swagger'),

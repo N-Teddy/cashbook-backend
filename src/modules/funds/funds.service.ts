@@ -10,12 +10,17 @@ import { FundTransferDto } from './dto/fund-transfer.dto';
 import { QueryFundsDto } from './dto/query-funds.dto';
 import { UpdateFundDto } from './dto/update-fund.dto';
 
+import { FundsTransactionsService } from './funds-transactions.service';
+
 @Injectable()
 export class FundsService {
   constructor(
     @InjectRepository(FundEntity)
     private readonly fundRepository: Repository<FundEntity>,
+    @InjectRepository(AccountEntity)
+    private readonly accountRepository: Repository<AccountEntity>,
     private readonly ledgerService: LedgerService,
+    private readonly fundsTransactionsService: FundsTransactionsService,
   ) {}
 
   /**
@@ -257,6 +262,10 @@ export class FundsService {
    * Purpose Transfer: Reallocates balance between two logical funds within the active profile.
    * This is a logical reallocation and does not alter physical bank account balances.
    */
+  /**
+   * Purpose Transfer: Reallocates balance between two logical funds within the active profile.
+   * This is a logical reallocation and does not alter physical bank account balances.
+   */
   async transfer(
     profileId: string,
     sourceFundId: string,
@@ -280,6 +289,40 @@ export class FundsService {
       );
     }
 
+    const accounts = await this.accountRepository.find({
+      where: { profileId, archivedAt: IsNull() },
+      order: { isDefault: 'DESC', createdAt: 'ASC' },
+    });
+
+    let remaining = dto.amount;
+    for (const acc of accounts) {
+      if (remaining <= 0) break;
+      const balanceInAcc = await this.ledgerService.getFundBalanceInAccount(
+        profileId,
+        sourceFund.id,
+        acc.id,
+      );
+      if (balanceInAcc > 0) {
+        const transferAmount = Math.min(balanceInAcc, remaining);
+        await this.fundsTransactionsService.transferPurpose(profileId, {
+          fromFundId: sourceFund.id,
+          toFundId: targetFund.id,
+          fromAccountId: acc.id,
+          toAccountId: acc.id,
+          amount: transferAmount,
+          description:
+            dto.notes || `Purpose transfer from '${sourceFund.name}' to '${targetFund.name}'`,
+        });
+        remaining -= transferAmount;
+      }
+    }
+
+    if (remaining > 0.001) {
+      throw new BadRequestException(
+        `Unable to allocate purpose transfer across accounts. Remaining unallocated: ${remaining.toFixed(2)}`,
+      );
+    }
+
     return {
       message: 'Purpose transfer completed successfully',
       sourceFundId: sourceFund.id,
@@ -300,11 +343,38 @@ export class FundsService {
     accountBreakdown: Array<{ accountId: string; accountName: string; allocatedAmount: number }>;
   }> {
     const fund = await this.findOne(profileId, id);
+    const accounts = await this.accountRepository.find({
+      where: { profileId, archivedAt: IsNull() },
+      order: { name: 'ASC' },
+    });
+
+    const accountBreakdown: Array<{
+      accountId: string;
+      accountName: string;
+      allocatedAmount: number;
+    }> = [];
+    let totalAllocated = 0;
+
+    for (const acc of accounts) {
+      const allocatedAmount = await this.ledgerService.getFundBalanceInAccount(
+        profileId,
+        fund.id,
+        acc.id,
+      );
+      if (Math.abs(allocatedAmount) > 0.001) {
+        accountBreakdown.push({
+          accountId: acc.id,
+          accountName: acc.name,
+          allocatedAmount: Number(allocatedAmount.toFixed(2)),
+        });
+        totalAllocated += allocatedAmount;
+      }
+    }
 
     return {
       fundId: fund.id,
-      totalAllocated: 0,
-      accountBreakdown: [],
+      totalAllocated: Number(totalAllocated.toFixed(2)),
+      accountBreakdown,
     };
   }
 

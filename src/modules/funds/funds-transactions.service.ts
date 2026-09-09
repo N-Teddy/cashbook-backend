@@ -41,70 +41,87 @@ export class FundsTransactionsService {
       throw new BadRequestException('Source and destination funds must be different');
     }
 
-    const fromFund = await this.fundRepository.findOne({
-      where: { id: dto.fromFundId, profileId, archivedAt: IsNull() },
-    });
-    if (!fromFund) {
-      throw new NotFoundException(`Source fund '${dto.fromFundId}' not found or is archived`);
-    }
-
-    const toFund = await this.fundRepository.findOne({
-      where: { id: dto.toFundId, profileId, archivedAt: IsNull() },
-    });
-    if (!toFund) {
-      throw new NotFoundException(`Destination fund '${dto.toFundId}' not found or is archived`);
-    }
-
-    const fromAccount = await this.accountRepository.findOne({
-      where: { id: dto.fromAccountId, profileId, archivedAt: IsNull() },
-    });
-    if (!fromAccount) {
-      throw new NotFoundException(`Source account '${dto.fromAccountId}' not found or is archived`);
-    }
-
-    const toAccount = await this.accountRepository.findOne({
-      where: { id: dto.toAccountId, profileId, archivedAt: IsNull() },
-    });
-    if (!toAccount) {
-      throw new NotFoundException(
-        `Destination account '${dto.toAccountId}' not found or is archived`,
-      );
-    }
-
-    // Verify fund balance in source account
-    const fundBalanceInSourceAccount = await this.ledgerService.getFundBalanceInAccount(
-      profileId,
-      fromFund.id,
-      fromAccount.id,
-    );
-    if (fundBalanceInSourceAccount < dto.amount) {
-      throw new BadRequestException(
-        `Insufficient fund balance in source account. Fund '${fromFund.name}' has ${fundBalanceInSourceAccount} ${fromAccount.currency} in account '${fromAccount.name}', but requested ${dto.amount}`,
-      );
-    }
-
-    // If inter-account transfer, check physical source account balance
-    if (fromAccount.id !== toAccount.id) {
-      const sourceAccountBalance = await this.ledgerService.getAccountBalance(
-        profileId,
-        fromAccount.id,
-      );
-      if (sourceAccountBalance < dto.amount) {
-        throw new BadRequestException(
-          `Insufficient physical balance in source account '${fromAccount.name}' (${sourceAccountBalance} ${fromAccount.currency})`,
-        );
-      }
-
-      if (fromAccount.currency !== toAccount.currency) {
-        throw new BadRequestException(
-          `Currency mismatch between source account (${fromAccount.currency}) and destination account (${toAccount.currency})`,
-        );
-      }
-    }
-
     const txDate = dto.date ? new Date(dto.date) : new Date();
 
     return await this.dataSource.transaction(async (manager) => {
+      // Deterministic lock acquisition to eliminate deadlocks
+      const [firstAccId, secondAccId] = [dto.fromAccountId, dto.toAccountId].sort();
+      await manager.findOne(AccountEntity, {
+        where: { id: firstAccId, profileId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (firstAccId !== secondAccId) {
+        await manager.findOne(AccountEntity, {
+          where: { id: secondAccId, profileId },
+          lock: { mode: 'pessimistic_write' },
+        });
+      }
+
+      const fromFund = await manager.findOne(FundEntity, {
+        where: { id: dto.fromFundId, profileId, archivedAt: IsNull() },
+      });
+      if (!fromFund) {
+        throw new NotFoundException(`Source fund '${dto.fromFundId}' not found or is archived`);
+      }
+
+      const toFund = await manager.findOne(FundEntity, {
+        where: { id: dto.toFundId, profileId, archivedAt: IsNull() },
+      });
+      if (!toFund) {
+        throw new NotFoundException(`Destination fund '${dto.toFundId}' not found or is archived`);
+      }
+
+      const fromAccount = await manager.findOne(AccountEntity, {
+        where: { id: dto.fromAccountId, profileId, archivedAt: IsNull() },
+      });
+      if (!fromAccount) {
+        throw new NotFoundException(
+          `Source account '${dto.fromAccountId}' not found or is archived`,
+        );
+      }
+
+      const toAccount = await manager.findOne(AccountEntity, {
+        where: { id: dto.toAccountId, profileId, archivedAt: IsNull() },
+      });
+      if (!toAccount) {
+        throw new NotFoundException(
+          `Destination account '${dto.toAccountId}' not found or is archived`,
+        );
+      }
+
+      // Verify fund balance in source account inside transaction
+      const fundBalanceInSourceAccount = await this.ledgerService.getFundBalanceInAccount(
+        profileId,
+        fromFund.id,
+        fromAccount.id,
+        manager,
+      );
+      if (fundBalanceInSourceAccount < dto.amount) {
+        throw new BadRequestException(
+          `Insufficient fund balance in source account. Fund '${fromFund.name}' has ${fundBalanceInSourceAccount} ${fromAccount.currency} in account '${fromAccount.name}', but requested ${dto.amount}`,
+        );
+      }
+
+      // If inter-account transfer, check physical source account balance
+      if (fromAccount.id !== toAccount.id) {
+        const sourceAccountBalance = await this.ledgerService.getAccountBalance(
+          profileId,
+          fromAccount.id,
+          manager,
+        );
+        if (sourceAccountBalance < dto.amount) {
+          throw new BadRequestException(
+            `Insufficient physical balance in source account '${fromAccount.name}' (${sourceAccountBalance} ${fromAccount.currency})`,
+          );
+        }
+
+        if (fromAccount.currency !== toAccount.currency) {
+          throw new BadRequestException(
+            `Currency mismatch between source account (${fromAccount.currency}) and destination account (${toAccount.currency})`,
+          );
+        }
+      }
+
       // 1. Outflow from source fund & account
       const outflow = manager.create(TransactionEntity, {
         profileId,
@@ -213,80 +230,88 @@ export class FundsTransactionsService {
     fundId: string,
     dto: WithdrawFundDto,
   ): Promise<TransactionEntity> {
-    const fund = await this.fundRepository.findOne({
-      where: { id: fundId, profileId, archivedAt: IsNull() },
-    });
-    if (!fund) {
-      throw new NotFoundException(`Fund with ID '${fundId}' not found or is archived`);
-    }
-
-    const account = await this.accountRepository.findOne({
-      where: { id: dto.accountId, profileId, archivedAt: IsNull() },
-    });
-    if (!account) {
-      throw new NotFoundException(`Account with ID '${dto.accountId}' not found or is archived`);
-    }
-
-    // 1. Verify physical account balance
-    const currentAccountBalance = await this.ledgerService.getAccountBalance(profileId, account.id);
-    if (currentAccountBalance < dto.amount) {
-      throw new BadRequestException(
-        `Insufficient account balance (${currentAccountBalance} ${account.currency}) in account '${account.name}'`,
-      );
-    }
-
-    // 2. Verify fund balance in this account
-    const fundBalanceInAccount = await this.ledgerService.getFundBalanceInAccount(
-      profileId,
-      fund.id,
-      account.id,
-    );
-    if (fundBalanceInAccount < dto.amount) {
-      throw new BadRequestException(
-        `Insufficient fund balance in account '${account.name}'. Fund '${fund.name}' has ${fundBalanceInAccount} ${account.currency} in this account, but requested ${dto.amount}`,
-      );
-    }
-
-    let person: PersonEntity | undefined;
-    if (dto.personId) {
-      const foundPerson = await this.personRepository.findOne({
-        where: { id: dto.personId, profileId },
+    return await this.dataSource.transaction(async (manager) => {
+      const fund = await manager.findOne(FundEntity, {
+        where: { id: fundId, profileId, archivedAt: IsNull() },
       });
-      if (!foundPerson) {
-        throw new NotFoundException(`Person with ID '${dto.personId}' not found`);
+      if (!fund) {
+        throw new NotFoundException(`Fund with ID '${fundId}' not found or is archived`);
       }
-      person = foundPerson;
-    }
 
-    let category: CategoryEntity | undefined;
-    if (dto.categorySlug) {
-      const foundCategory = await this.categoryRepository.findOne({
-        where: [
-          { slug: dto.categorySlug, profileId },
-          { slug: dto.categorySlug, profileId: IsNull() },
-        ],
+      const account = await manager.findOne(AccountEntity, {
+        where: { id: dto.accountId, profileId, archivedAt: IsNull() },
+        lock: { mode: 'pessimistic_write' },
       });
-      if (!foundCategory) {
-        throw new NotFoundException(`Category with slug '${dto.categorySlug}' not found`);
+      if (!account) {
+        throw new NotFoundException(`Account with ID '${dto.accountId}' not found or is archived`);
       }
-      category = foundCategory;
-    }
 
-    const transaction = this.transactionRepository.create({
-      profileId,
-      accountId: account.id,
-      fundId: fund.id,
-      type: TransactionType.EXPENSE,
-      amount: dto.amount,
-      currency: account.currency,
-      categorySlug: category?.slug,
-      date: dto.date ? new Date(dto.date) : new Date(),
-      description: dto.description || `Expense from fund '${fund.name}'`,
-      people: person ? [person] : undefined,
-      syncStatus: 'synced',
+      // 1. Verify physical account balance inside transaction
+      const currentAccountBalance = await this.ledgerService.getAccountBalance(
+        profileId,
+        account.id,
+        manager,
+      );
+      if (currentAccountBalance < dto.amount) {
+        throw new BadRequestException(
+          `Insufficient account balance (${currentAccountBalance} ${account.currency}) in account '${account.name}'`,
+        );
+      }
+
+      // 2. Verify fund balance in this account inside transaction
+      const fundBalanceInAccount = await this.ledgerService.getFundBalanceInAccount(
+        profileId,
+        fund.id,
+        account.id,
+        manager,
+      );
+      if (fundBalanceInAccount < dto.amount) {
+        throw new BadRequestException(
+          `Insufficient fund balance in account '${account.name}'. Fund '${fund.name}' has ${fundBalanceInAccount} ${account.currency} in this account, but requested ${dto.amount}`,
+        );
+      }
+
+      let person: PersonEntity | undefined;
+      if (dto.personId) {
+        const foundPerson = await manager.findOne(PersonEntity, {
+          where: { id: dto.personId, profileId },
+        });
+        if (!foundPerson) {
+          throw new NotFoundException(`Person with ID '${dto.personId}' not found`);
+        }
+        person = foundPerson;
+      }
+
+      let category: CategoryEntity | undefined;
+      if (dto.categorySlug) {
+        const foundCategory = await manager.findOne(CategoryEntity, {
+          where: [
+            { slug: dto.categorySlug, profileId },
+            { slug: dto.categorySlug, profileId: IsNull() },
+          ],
+        });
+        if (!foundCategory) {
+          throw new NotFoundException(`Category with slug '${dto.categorySlug}' not found`);
+        }
+        category = foundCategory;
+      }
+
+      const transaction = manager.create(TransactionEntity, {
+        profileId,
+        accountId: account.id,
+        fundId: fund.id,
+        type: TransactionType.EXPENSE,
+        amount: dto.amount,
+        currency: account.currency,
+        categorySlug: category?.slug,
+        date: dto.date ? new Date(dto.date) : new Date(),
+        description: dto.description || `Expense from fund '${fund.name}'`,
+        people: person ? [person] : undefined,
+        syncStatus: 'synced',
+      });
+
+      return await manager.save(TransactionEntity, transaction);
     });
-
-    return await this.transactionRepository.save(transaction);
   }
 
   /**

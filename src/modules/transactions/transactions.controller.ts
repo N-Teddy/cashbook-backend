@@ -1,7 +1,6 @@
 import {
   Body,
   Controller,
-  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -147,17 +146,5 @@ export class TransactionsController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<TransactionEntity> {
     return this.transactionsService.unarchive(profileId, id);
-  }
-
-  @Delete(':id')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Soft delete transaction' })
-  @ApiParam({ name: 'id', description: 'Transaction UUID', type: 'string' })
-  @ApiResponse({ status: 200, description: 'Transaction soft deleted successfully.' })
-  async delete(
-    @ActiveProfile() profileId: string,
-    @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<{ message: string }> {
-    return this.transactionsService.delete(profileId, id);
   }
 }

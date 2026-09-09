@@ -66,6 +66,26 @@ export class SharedFundsTransactionsService {
       );
     }
 
+    const availableBalance = (sharedFund.contributions || []).reduce(
+      (sum, c) => sum + Number(c.amount),
+      0,
+    );
+    if (availableBalance < dto.amount) {
+      throw new BadRequestException(
+        `Insufficient balance in shared fund. Available: ${availableBalance.toFixed(2)}, Requested: ${dto.amount.toFixed(2)}`,
+      );
+    }
+
+    const withdrawal = this.contributionRepository.create({
+      sharedFundId: sharedFund.id,
+      amount: -Math.abs(dto.amount),
+      currency: dto.currency,
+      note: dto.note ? `[WITHDRAWAL] ${dto.note}` : '[WITHDRAWAL]',
+      syncStatus: DEFAULT_SYNC_STATUS,
+    });
+
+    await this.contributionRepository.save(withdrawal);
+
     return {
       message: 'Withdrawal recorded successfully',
       sharedFundId: sharedFund.id,

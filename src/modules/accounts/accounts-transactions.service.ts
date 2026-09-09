@@ -21,51 +21,64 @@ export class AccountsTransactionsService {
 
   /**
    * Transfers funds between two physical accounts under the same profile.
+   * Concurrency-safe: acquires pessimistic write locks in deterministic order.
    */
   async transfer(profileId: string, dto: TransferFundsDto) {
     if (dto.fromAccountId === dto.toAccountId) {
       throw new BadRequestException('Source and destination accounts must be different');
     }
 
-    const fromAccount = await this.accountRepository.findOne({
-      where: { id: dto.fromAccountId, profileId },
-    });
-    if (!fromAccount) {
-      throw new NotFoundException(`Source Account with ID '${dto.fromAccountId}' not found`);
-    }
-    if (fromAccount.archivedAt) {
-      throw new BadRequestException(`Source Account '${fromAccount.name}' is archived.`);
-    }
-
-    const toAccount = await this.accountRepository.findOne({
-      where: { id: dto.toAccountId, profileId },
-    });
-    if (!toAccount) {
-      throw new NotFoundException(`Destination Account with ID '${dto.toAccountId}' not found`);
-    }
-    if (toAccount.archivedAt) {
-      throw new BadRequestException(`Destination Account '${toAccount.name}' is archived.`);
-    }
-
-    if (fromAccount.currency !== toAccount.currency) {
-      throw new BadRequestException(
-        `Inter-account transfers require matching currencies. Source is '${fromAccount.currency}', destination is '${toAccount.currency}'.`,
-      );
-    }
-
-    const currentFromBalance = await this.ledgerService.getAccountBalance(
-      profileId,
-      fromAccount.id,
-    );
-    if (currentFromBalance < dto.amount) {
-      throw new BadRequestException(
-        `Insufficient funds in account '${fromAccount.name}'. Available balance: ${currentFromBalance}, required: ${dto.amount}`,
-      );
-    }
-
-    const txDate = dto.date ? new Date(dto.date) : new Date();
-
     return this.transactionRepository.manager.transaction(async (manager) => {
+      // Deterministic lock acquisition to eliminate deadlocks
+      const [firstId, secondId] = [dto.fromAccountId, dto.toAccountId].sort();
+      await manager.findOne(AccountEntity, {
+        where: { id: firstId, profileId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      await manager.findOne(AccountEntity, {
+        where: { id: secondId, profileId },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      const fromAccount = await manager.findOne(AccountEntity, {
+        where: { id: dto.fromAccountId, profileId },
+      });
+      if (!fromAccount) {
+        throw new NotFoundException(`Source Account with ID '${dto.fromAccountId}' not found`);
+      }
+      if (fromAccount.archivedAt) {
+        throw new BadRequestException(`Source Account '${fromAccount.name}' is archived.`);
+      }
+
+      const toAccount = await manager.findOne(AccountEntity, {
+        where: { id: dto.toAccountId, profileId },
+      });
+      if (!toAccount) {
+        throw new NotFoundException(`Destination Account with ID '${dto.toAccountId}' not found`);
+      }
+      if (toAccount.archivedAt) {
+        throw new BadRequestException(`Destination Account '${toAccount.name}' is archived.`);
+      }
+
+      if (fromAccount.currency !== toAccount.currency) {
+        throw new BadRequestException(
+          `Inter-account transfers require matching currencies. Source is '${fromAccount.currency}', destination is '${toAccount.currency}'.`,
+        );
+      }
+
+      const currentFromBalance = await this.ledgerService.getAccountBalance(
+        profileId,
+        fromAccount.id,
+        manager,
+      );
+      if (currentFromBalance < dto.amount) {
+        throw new BadRequestException(
+          `Insufficient funds in account '${fromAccount.name}'. Available balance: ${currentFromBalance}, required: ${dto.amount}`,
+        );
+      }
+
+      const txDate = dto.date ? new Date(dto.date) : new Date();
+
       const outboundTx = manager.create(TransactionEntity, {
         profileId,
         type: TransactionType.TRANSFER,
@@ -96,8 +109,13 @@ export class AccountsTransactionsService {
       const updatedFromBalance = await this.ledgerService.getAccountBalance(
         profileId,
         fromAccount.id,
+        manager,
       );
-      const updatedToBalance = await this.ledgerService.getAccountBalance(profileId, toAccount.id);
+      const updatedToBalance = await this.ledgerService.getAccountBalance(
+        profileId,
+        toAccount.id,
+        manager,
+      );
 
       return {
         outboundTransaction: savedOutbound,
@@ -121,58 +139,65 @@ export class AccountsTransactionsService {
    * Generates an ADJUSTMENT transaction to align system ledger with physical balance.
    */
   async reconcile(profileId: string, accountId: string, dto: ReconcileAccountDto) {
-    const account = await this.accountRepository.findOne({
-      where: { id: accountId, profileId },
-    });
+    return this.transactionRepository.manager.transaction(async (manager) => {
+      const account = await manager.findOne(AccountEntity, {
+        where: { id: accountId, profileId },
+        lock: { mode: 'pessimistic_write' },
+      });
 
-    if (!account) {
-      throw new NotFoundException(`Account with ID '${accountId}' not found`);
-    }
+      if (!account) {
+        throw new NotFoundException(`Account with ID '${accountId}' not found`);
+      }
 
-    if (account.archivedAt) {
-      throw new BadRequestException(
-        `Account '${account.name}' is archived and cannot be reconciled.`,
-      );
-    }
+      if (account.archivedAt) {
+        throw new BadRequestException(
+          `Account '${account.name}' is archived and cannot be reconciled.`,
+        );
+      }
 
-    const currentBalance = await this.ledgerService.getAccountBalance(profileId, accountId);
-
-    const difference = dto.actualBalance - currentBalance;
-
-    if (Math.abs(difference) < 0.01) {
-      return {
-        message: 'Account balance is already aligned with actual balance',
+      const currentBalance = await this.ledgerService.getAccountBalance(
+        profileId,
         accountId,
-        reconciledBalance: currentBalance,
+        manager,
+      );
+
+      const difference = dto.actualBalance - currentBalance;
+
+      if (Math.abs(difference) < 0.01) {
+        return {
+          message: 'Account balance is already aligned with actual balance',
+          accountId,
+          reconciledBalance: currentBalance,
+        };
+      }
+
+      const txDate = dto.reconciliationDate ? new Date(dto.reconciliationDate) : new Date();
+      const notesText = dto.notes ? `: ${dto.notes}` : '';
+      const diffSign = difference > 0 ? '+' : '';
+      const description = `Balance Reconciliation (${diffSign}${difference.toFixed(2)})${notesText}`;
+
+      const adjustmentTx = manager.create(TransactionEntity, {
+        profileId,
+        type: TransactionType.ADJUSTMENT,
+        amount: difference,
+        currency: account.currency,
+        date: txDate,
+        description,
+        accountId: account.id,
+        isReversed: false,
+        syncStatus: DEFAULT_SYNC_STATUS,
+      });
+
+      const savedTx = await manager.save(adjustmentTx);
+
+      return {
+        message: 'Account balance reconciled successfully',
+        adjustmentTransaction: savedTx,
+        previousBalance: currentBalance,
+        reconciledBalance: dto.actualBalance,
+        adjustmentAmount: difference,
       };
-    }
-
-    const txDate = dto.reconciliationDate ? new Date(dto.reconciliationDate) : new Date();
-    const notesText = dto.notes ? `: ${dto.notes}` : '';
-    const diffSign = difference > 0 ? '+' : '';
-    const description = `Balance Reconciliation (${diffSign}${difference.toFixed(2)})${notesText}`;
-
-    const adjustmentTx = this.transactionRepository.create({
-      profileId,
-      type: TransactionType.ADJUSTMENT,
-      amount: difference,
-      currency: account.currency,
-      date: txDate,
-      description,
-      accountId: account.id,
-      isReversed: false,
-      syncStatus: DEFAULT_SYNC_STATUS,
     });
-
-    const savedTx = await this.transactionRepository.save(adjustmentTx);
-
-    return {
-      message: 'Account balance reconciled successfully',
-      adjustmentTransaction: savedTx,
-      previousBalance: currentBalance,
-      reconciledBalance: dto.actualBalance,
-      adjustmentAmount: difference,
-    };
   }
 
   /**

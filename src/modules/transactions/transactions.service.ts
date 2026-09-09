@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, IsNull, Repository } from 'typeorm';
+import { EntityManager, In, IsNull, Repository } from 'typeorm';
 import { DEFAULT_SYNC_STATUS } from '../../common/constants/sync-status.constants';
 import { TransactionType } from '../../common/enums/transaction-type.enum';
 import { applyPagination } from '../../common/utils/pagination.util';
@@ -31,8 +31,6 @@ export class TransactionsService {
   constructor(
     @InjectRepository(TransactionEntity)
     private readonly transactionRepository: Repository<TransactionEntity>,
-    @InjectRepository(TransactionSplitSourceEntity)
-    private readonly splitSourceRepository: Repository<TransactionSplitSourceEntity>,
     @InjectRepository(AttachmentEntity)
     private readonly attachmentRepository: Repository<AttachmentEntity>,
     @InjectRepository(AccountEntity)
@@ -626,15 +624,6 @@ export class TransactionsService {
     transaction.archivedAt = null;
     await this.transactionRepository.save(transaction);
     return this.findOne(profileId, id);
-  }
-
-  /**
-   * Soft deletes a transaction.
-   */
-  async delete(profileId: string, id: string): Promise<{ message: string }> {
-    await this.findOne(profileId, id);
-    await this.transactionRepository.softDelete(id);
-    return { message: 'Transaction deleted successfully' };
   }
 
   /**

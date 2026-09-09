@@ -24,9 +24,14 @@ export class GoogleAuthService {
   async verifyIdToken(idToken: string): Promise<GooglePayload> {
     try {
       const allowedClientIds = this.configService.googleAllowedClientIds;
+      if (allowedClientIds.length === 0) {
+        throw new CustomErrorException(RESPONSE_CODES.INVALID_CREDENTIALS, {
+          message: 'Google authentication is not configured on this server.',
+        });
+      }
       const ticket = await this.client.verifyIdToken({
         idToken,
-        audience: allowedClientIds.length > 0 ? allowedClientIds : undefined,
+        audience: allowedClientIds,
       });
 
       const payload = ticket.getPayload();

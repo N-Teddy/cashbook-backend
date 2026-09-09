@@ -13,6 +13,7 @@ import {
   TransactionEntity,
   TransactionSplitSourceEntity,
 } from '../../database/entities';
+import { LedgerModule } from '../ledger/ledger.module';
 import { UploadModule } from '../upload';
 import { TransactionsController } from './transactions.controller';
 import { TransactionsService } from './transactions.service';
@@ -33,6 +34,7 @@ import { TransactionsService } from './transactions.service';
       TagEntity,
     ]),
     UploadModule,
+    LedgerModule,
   ],
   controllers: [TransactionsController],
   providers: [TransactionsService],

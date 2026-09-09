@@ -1,6 +1,13 @@
-import { BadRequestException, Injectable, InternalServerErrorException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, InternalServerErrorException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, MoreThanOrEqual, Repository } from 'typeorm';
+import {
+  DataSource,
+  EntityManager,
+  EntityTarget,
+  MoreThanOrEqual,
+  ObjectLiteral,
+  Repository,
+} from 'typeorm';
 import {
   AccountEntity,
   CollectionEntity,
@@ -35,6 +42,35 @@ export class SyncService {
   ) {}
 
   /**
+   * Helper to ensure an existing record isn't hijacked/overwritten by another profile.
+   */
+  private async validateAndSaveEntity(
+    manager: EntityManager,
+    entityClass: EntityTarget<ObjectLiteral>,
+    item: Record<string, unknown>,
+    profileId: string,
+  ): Promise<void> {
+    if (item.id && typeof item.id === 'string') {
+      const existing = (await manager.findOne(entityClass, {
+        where: { id: item.id },
+        withDeleted: true,
+      })) as { profileId?: string } | null;
+      if (existing?.profileId && existing.profileId !== profileId) {
+        throw new ForbiddenException(
+          `Security violation: Cannot mutate record '${item.id}' belonging to another profile.`,
+        );
+      }
+    }
+
+    const entity = manager.create(entityClass, {
+      ...item,
+      profileId,
+      syncStatus: 'synced',
+    });
+    await manager.save(entityClass, entity);
+  }
+
+  /**
    * Processes pushed changes from client within an isolated database transaction.
    */
   async push(profileId: string, dto: SyncPushDto) {
@@ -49,72 +85,42 @@ export class SyncService {
 
       if (changes.accounts && changes.accounts.length > 0) {
         for (const item of changes.accounts) {
-          const entity = queryRunner.manager.create(AccountEntity, {
-            ...item,
-            profileId,
-            syncStatus: 'synced',
-          });
-          await queryRunner.manager.save(AccountEntity, entity);
+          await this.validateAndSaveEntity(queryRunner.manager, AccountEntity, item, profileId);
           processedCount++;
         }
       }
 
       if (changes.people && changes.people.length > 0) {
         for (const item of changes.people) {
-          const entity = queryRunner.manager.create(PersonEntity, {
-            ...item,
-            profileId,
-            syncStatus: 'synced',
-          });
-          await queryRunner.manager.save(PersonEntity, entity);
+          await this.validateAndSaveEntity(queryRunner.manager, PersonEntity, item, profileId);
           processedCount++;
         }
       }
 
       if (changes.funds && changes.funds.length > 0) {
         for (const item of changes.funds) {
-          const entity = queryRunner.manager.create(FundEntity, {
-            ...item,
-            profileId,
-            syncStatus: 'synced',
-          });
-          await queryRunner.manager.save(FundEntity, entity);
+          await this.validateAndSaveEntity(queryRunner.manager, FundEntity, item, profileId);
           processedCount++;
         }
       }
 
       if (changes.collections && changes.collections.length > 0) {
         for (const item of changes.collections) {
-          const entity = queryRunner.manager.create(CollectionEntity, {
-            ...item,
-            profileId,
-            syncStatus: 'synced',
-          });
-          await queryRunner.manager.save(CollectionEntity, entity);
+          await this.validateAndSaveEntity(queryRunner.manager, CollectionEntity, item, profileId);
           processedCount++;
         }
       }
 
       if (changes.places && changes.places.length > 0) {
         for (const item of changes.places) {
-          const entity = queryRunner.manager.create(PlaceEntity, {
-            ...item,
-            profileId,
-            syncStatus: 'synced',
-          });
-          await queryRunner.manager.save(PlaceEntity, entity);
+          await this.validateAndSaveEntity(queryRunner.manager, PlaceEntity, item, profileId);
           processedCount++;
         }
       }
 
       if (changes.templates && changes.templates.length > 0) {
         for (const item of changes.templates) {
-          const entity = queryRunner.manager.create(TemplateEntity, {
-            ...item,
-            profileId,
-            syncStatus: 'synced',
-          });
-          await queryRunner.manager.save(TemplateEntity, entity);
+          await this.validateAndSaveEntity(queryRunner.manager, TemplateEntity, item, profileId);
           processedCount++;
         }
       }
@@ -214,6 +220,9 @@ export class SyncService {
       };
     } catch (error) {
       await queryRunner.rollbackTransaction();
+      if (error instanceof ForbiddenException) {
+        throw error;
+      }
       throw new InternalServerErrorException(
         `Failed to process sync push transaction: ${(error as Error).message}`,
       );
@@ -224,6 +233,7 @@ export class SyncService {
 
   /**
    * Pulls changes since specified timestamp for active profile.
+   * Includes soft-deleted entities (withDeleted: true) for tombstone propagation.
    */
   async pull(profileId: string, dto: SyncPullDto) {
     let whereCondition: Record<string, unknown> = { profileId };
@@ -241,13 +251,13 @@ export class SyncService {
 
     const [accounts, transactions, people, funds, collections, places, templates] =
       await Promise.all([
-        this.accountRepository.find({ where: whereCondition }),
-        this.transactionRepository.find({ where: whereCondition }),
-        this.personRepository.find({ where: whereCondition }),
-        this.fundRepository.find({ where: whereCondition }),
-        this.collectionRepository.find({ where: whereCondition }),
-        this.placeRepository.find({ where: whereCondition }),
-        this.templateRepository.find({ where: whereCondition }),
+        this.accountRepository.find({ where: whereCondition, withDeleted: true }),
+        this.transactionRepository.find({ where: whereCondition, withDeleted: true }),
+        this.personRepository.find({ where: whereCondition, withDeleted: true }),
+        this.fundRepository.find({ where: whereCondition, withDeleted: true }),
+        this.collectionRepository.find({ where: whereCondition, withDeleted: true }),
+        this.placeRepository.find({ where: whereCondition, withDeleted: true }),
+        this.templateRepository.find({ where: whereCondition, withDeleted: true }),
       ]);
 
     return {
