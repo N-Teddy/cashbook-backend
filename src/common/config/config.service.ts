@@ -121,7 +121,11 @@ export class AppConfigService {
       const origins = this.configService.get<string>('CORS_ORIGINS', '');
       return origins ? origins.split(',').map((o) => o.trim()) : [];
     }
-    return [/^http:\/\/localhost:\d+$/];
+    return [
+      /^http:\/\/localhost:\d+$/,
+      /^https:\/\/.*\.ngrok-free\.app$/,
+      /^https:\/\/.*\.ngrok\.app$/,
+    ];
   }
 
   get smtpHost(): string {

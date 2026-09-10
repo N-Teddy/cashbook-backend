@@ -82,7 +82,13 @@ async function bootstrap() {
   app.enableCors({
     origin: configService.corsOrigins,
     methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Profile-ID', 'X-Request-ID'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'X-Profile-ID',
+      'X-Request-ID',
+      'ngrok-skip-browser-warning',
+    ],
     credentials: true,
   });
 
