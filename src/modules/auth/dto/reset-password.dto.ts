@@ -1,16 +1,14 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsEmail, IsNotEmpty, IsString, Length, Matches, MinLength } from 'class-validator';
+import { IsNotEmpty, IsString, Matches, MinLength } from 'class-validator';
 
 export class ResetPasswordDto {
-  @ApiProperty({ example: 'user@example.com' })
-  @IsEmail()
-  @IsNotEmpty()
-  email: string;
-
-  @ApiProperty({ example: '123456', description: '6-digit OTP code sent to email' })
+  @ApiProperty({
+    example: 'eyJhbGciOi...',
+    description: 'Signed reset token issued after OTP verification',
+  })
   @IsString()
-  @Length(6, 6)
-  code: string;
+  @IsNotEmpty()
+  resetToken: string;
 
   @ApiProperty({ example: 'NewP@ssword123!' })
   @IsString()

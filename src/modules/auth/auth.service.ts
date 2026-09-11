@@ -22,6 +22,7 @@ import { RegisterDto } from './dto/register.dto';
 import { ResendOtpDto } from './dto/resend-otp.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { VerifyOtpDto } from './dto/verify-otp.dto';
+import { VerifyResetCodeDto } from './dto/verify-reset-code.dto';
 import { GoogleAuthService } from './google-auth.service';
 import { OtpService } from './otp.service';
 
@@ -369,12 +370,59 @@ export class AuthService {
     return { message: 'Password reset code has been sent to your email.' };
   }
 
-  async resetPassword(dto: ResetPasswordDto): Promise<{ message: string }> {
+  async verifyResetCode(dto: VerifyResetCodeDto): Promise<{ message: string; resetToken: string }> {
     const cleanEmail = dto.email.toLowerCase().trim();
 
     await this.otpService.verifyOtp(cleanEmail, dto.code, OtpType.PASSWORD_RESET);
 
     const user = await this.userRepository.findOne({ where: { email: cleanEmail } });
+    if (!user) {
+      throw new CustomErrorException(RESPONSE_CODES.USER_NOT_FOUND);
+    }
+
+    const resetToken = this.jwtService.sign(
+      {
+        sub: user.id,
+        email: cleanEmail,
+        purpose: 'password_reset',
+      },
+      {
+        secret: this.configService.jwtSecret,
+        expiresIn: '15m',
+      },
+    );
+
+    return {
+      message: 'Reset code verified successfully.',
+      resetToken,
+    };
+  }
+
+  async resetPassword(dto: ResetPasswordDto): Promise<{ message: string }> {
+    let payload: { sub: string; email: string; purpose: string };
+
+    try {
+      payload = this.jwtService.verify<{
+        sub: string;
+        email: string;
+        purpose: string;
+      }>(dto.resetToken, {
+        secret: this.configService.jwtSecret,
+      });
+
+      if (payload.purpose !== 'password_reset') {
+        throw new CustomErrorException(RESPONSE_CODES.UNAUTHORIZED, {
+          message: 'Invalid reset token purpose.',
+        });
+      }
+    } catch (err) {
+      if (err instanceof CustomErrorException) throw err;
+      throw new CustomErrorException(RESPONSE_CODES.TOKEN_EXPIRED, {
+        message: 'Reset session expired or invalid. Please request a new code.',
+      });
+    }
+
+    const user = await this.userRepository.findOne({ where: { id: payload.sub } });
     if (!user) {
       throw new CustomErrorException(RESPONSE_CODES.USER_NOT_FOUND);
     }

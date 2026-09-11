@@ -31,6 +31,7 @@ import { RegisterDto } from './dto/register.dto';
 import { ResendOtpDto } from './dto/resend-otp.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { VerifyOtpDto } from './dto/verify-otp.dto';
+import { VerifyResetCodeDto } from './dto/verify-reset-code.dto';
 
 @ApiTags('Authentication')
 @Controller('auth')
@@ -197,6 +198,21 @@ export class AuthController {
   @ApiResponse({ status: 200, description: 'Password reset OTP dispatched.' })
   async forgotPassword(@Body() dto: ForgotPasswordDto): Promise<{ message: string }> {
     return this.authService.forgotPassword(dto);
+  }
+
+  @Public()
+  @Post('verify-reset-code')
+  @Throttle({ default: { ttl: 60000, limit: 30 } })
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Verify password reset OTP code and receive a reset token' })
+  @ApiResponse({
+    status: 200,
+    description: 'Reset code verified successfully. Reset token issued.',
+  })
+  async verifyResetCode(
+    @Body() dto: VerifyResetCodeDto,
+  ): Promise<{ message: string; resetToken: string }> {
+    return this.authService.verifyResetCode(dto);
   }
 
   @Public()
