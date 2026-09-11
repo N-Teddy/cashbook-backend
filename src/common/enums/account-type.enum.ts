@@ -4,4 +4,6 @@ export enum AccountType {
   BANK = 'bank',
   CASH = 'cash',
   SAVINGS = 'savings',
+  CREDIT_CARD = 'credit_card',
+  INVESTMENT = 'investment',
 }

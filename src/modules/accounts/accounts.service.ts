@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
 import { DEFAULT_SYNC_STATUS } from '../../common/constants/sync-status.constants';
+import { TransactionType } from '../../common/enums/transaction-type.enum';
 import {
   AccountEntity,
   ProfileEntity,
@@ -112,7 +113,24 @@ export class AccountsService {
         syncStatus: DEFAULT_SYNC_STATUS,
       });
 
-      return manager.save(account);
+      const savedAccount = await manager.save(account);
+
+      // Record starting balance as an initial opening transaction if provided
+      if (dto.initialBalance && Number(dto.initialBalance) > 0) {
+        const openingTx = manager.create(TransactionEntity, {
+          profileId,
+          accountId: savedAccount.id,
+          type: TransactionType.ADJUSTMENT,
+          amount: Number(dto.initialBalance),
+          currency: dto.currency,
+          date: new Date(),
+          description: 'Starting Balance',
+          syncStatus: DEFAULT_SYNC_STATUS,
+        });
+        await manager.save(openingTx);
+      }
+
+      return savedAccount;
     });
   }
 
