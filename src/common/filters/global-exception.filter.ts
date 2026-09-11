@@ -65,6 +65,11 @@ export class GlobalExceptionFilter implements ExceptionFilter {
 
         if (Array.isArray(res.message)) {
           details = res.message;
+          errorDef = {
+            ...mappedDef,
+            defaultMessage: res.message[0] || mappedDef.defaultMessage,
+            messageKey: `error.http_${status}`,
+          };
         } else if (res.details) {
           details = res.details;
         } else if (
