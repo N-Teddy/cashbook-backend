@@ -21,18 +21,6 @@ export class UpdateAccountDto {
   @IsOptional()
   type?: AccountType;
 
-  @ApiPropertyOptional({ example: '9876543210', description: 'Account or phone number associated' })
-  @IsString()
-  @IsOptional()
-  @MaxLength(100)
-  accountNumber?: string;
-
-  @ApiPropertyOptional({ example: 'UBA Cameroon', description: 'Financial institution name' })
-  @IsString()
-  @IsOptional()
-  @MaxLength(100)
-  institutionName?: string;
-
   @ApiPropertyOptional({ example: true, description: 'Set as default account for transactions' })
   @IsBoolean()
   @IsOptional()

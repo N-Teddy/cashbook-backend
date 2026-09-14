@@ -22,12 +22,6 @@ export class AccountEntity extends BaseEntity {
   @Column({ type: 'varchar', length: 10 })
   currency: string;
 
-  @Column({ name: 'account_number', type: 'varchar', length: 100, nullable: true })
-  accountNumber?: string | null;
-
-  @Column({ name: 'institution_name', type: 'varchar', length: 100, nullable: true })
-  institutionName?: string | null;
-
   @Column({ name: 'is_default', type: 'boolean', default: false })
   isDefault: boolean;
 

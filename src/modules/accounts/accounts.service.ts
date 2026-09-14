@@ -104,8 +104,6 @@ export class AccountsService {
         name: dto.name,
         type: dto.type,
         currency: dto.currency,
-        accountNumber: dto.accountNumber ?? null,
-        institutionName: dto.institutionName ?? null,
         isDefault,
         icon: dto.icon ?? null,
         color: dto.color ?? null,
@@ -161,8 +159,6 @@ export class AccountsService {
 
       if (dto.name !== undefined) account.name = dto.name;
       if (dto.type !== undefined) account.type = dto.type;
-      if (dto.accountNumber !== undefined) account.accountNumber = dto.accountNumber;
-      if (dto.institutionName !== undefined) account.institutionName = dto.institutionName;
       if (dto.icon !== undefined) account.icon = dto.icon;
       if (dto.color !== undefined) account.color = dto.color;
       if (dto.notes !== undefined) account.notes = dto.notes;
