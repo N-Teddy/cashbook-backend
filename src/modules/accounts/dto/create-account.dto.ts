@@ -38,6 +38,21 @@ export class CreateAccountDto {
   @IsSupportedCurrency()
   currency: string;
 
+  @ApiPropertyOptional({ example: '1234567890', description: 'Account or phone number associated' })
+  @IsString()
+  @IsOptional()
+  @MaxLength(100)
+  accountNumber?: string;
+
+  @ApiPropertyOptional({
+    example: 'Afriland First Bank',
+    description: 'Financial institution or provider name',
+  })
+  @IsString()
+  @IsOptional()
+  @MaxLength(100)
+  institutionName?: string;
+
   @ApiPropertyOptional({ example: false, description: 'Set as default account for transactions' })
   @IsBoolean()
   @IsOptional()
