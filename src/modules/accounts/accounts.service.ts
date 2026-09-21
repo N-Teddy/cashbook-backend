@@ -44,7 +44,13 @@ export class AccountsService {
 
     qb.orderBy('account.is_default', 'DESC').addOrderBy('account.name', 'ASC');
 
-    return qb.getMany();
+    const accounts = await qb.getMany();
+    const balanceMap = await this.ledgerService.getAccountBalances(profileId);
+
+    return accounts.map((account) => {
+      account.currentBalance = balanceMap.get(account.id) ?? 0;
+      return account;
+    });
   }
 
   /**
@@ -59,6 +65,7 @@ export class AccountsService {
       throw new NotFoundException(`Account with ID '${id}' not found`);
     }
 
+    account.currentBalance = await this.ledgerService.getAccountBalance(profileId, id);
     return account;
   }
 
@@ -128,6 +135,9 @@ export class AccountsService {
           syncStatus: DEFAULT_SYNC_STATUS,
         });
         await manager.save(openingTx);
+        savedAccount.currentBalance = Number(dto.initialBalance);
+      } else {
+        savedAccount.currentBalance = 0;
       }
 
       return savedAccount;
@@ -167,7 +177,9 @@ export class AccountsService {
       if (dto.color !== undefined) account.color = dto.color;
       if (dto.notes !== undefined) account.notes = dto.notes;
 
-      return manager.save(account);
+      const saved = await manager.save(account);
+      saved.currentBalance = await this.ledgerService.getAccountBalance(profileId, id, manager);
+      return saved;
     });
   }
 
@@ -194,6 +206,7 @@ export class AccountsService {
         await manager.save(account);
       }
 
+      account.currentBalance = await this.ledgerService.getAccountBalance(profileId, id, manager);
       return account;
     });
   }
@@ -231,7 +244,9 @@ export class AccountsService {
     const account = await this.findOne(profileId, id);
 
     account.archivedAt = null;
-    return this.accountRepository.save(account);
+    const saved = await this.accountRepository.save(account);
+    saved.currentBalance = account.currentBalance;
+    return saved;
   }
 
   /**

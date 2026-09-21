@@ -134,7 +134,7 @@ export class TransactionsService {
       });
     }
 
-    qb.orderBy('transaction.date', 'DESC').addOrderBy('transaction.created_at', 'DESC');
+    qb.orderBy('transaction.date', 'DESC').addOrderBy('transaction.createdAt', 'DESC');
 
     applyPagination(qb, { page, limit });
 

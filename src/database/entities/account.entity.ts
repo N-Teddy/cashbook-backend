@@ -45,4 +45,6 @@ export class AccountEntity extends BaseEntity {
 
   @Column({ name: 'archived_at', type: 'timestamp with time zone', nullable: true })
   archivedAt?: Date | null;
+
+  currentBalance?: number;
 }
