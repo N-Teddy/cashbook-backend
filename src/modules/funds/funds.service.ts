@@ -83,8 +83,6 @@ export class FundsService {
         profileId,
         name: dto.name,
         type: dto.type,
-        targetAmount: dto.targetAmount ?? null,
-        targetDate: dto.targetDate ? new Date(dto.targetDate) : null,
         isDefault,
         icon: dto.icon ?? null,
         color: dto.color ?? null,
@@ -254,9 +252,6 @@ export class FundsService {
 
       if (dto.name !== undefined) fund.name = dto.name;
       if (dto.type !== undefined) fund.type = dto.type;
-      if (dto.targetAmount !== undefined) fund.targetAmount = dto.targetAmount;
-      if (dto.targetDate !== undefined)
-        fund.targetDate = dto.targetDate ? new Date(dto.targetDate) : null;
       if (dto.icon !== undefined) fund.icon = dto.icon;
       if (dto.color !== undefined) fund.color = dto.color;
       if (dto.notes !== undefined) fund.notes = dto.notes;

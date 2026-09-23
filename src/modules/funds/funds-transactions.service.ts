@@ -411,8 +411,6 @@ export class FundsTransactionsService {
         id: fund.id,
         name: fund.name,
         type: fund.type,
-        targetAmount: fund.targetAmount,
-        targetDate: fund.targetDate,
         notes: fund.notes,
         icon: fund.icon,
         color: fund.color,

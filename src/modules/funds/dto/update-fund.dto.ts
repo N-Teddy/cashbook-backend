@@ -27,17 +27,6 @@ export class UpdateFundDto {
   @IsOptional()
   type?: FundType;
 
-  @ApiPropertyOptional({ example: 1500000, description: 'Target goal amount' })
-  @IsNumber()
-  @Min(0)
-  @IsOptional()
-  targetAmount?: number;
-
-  @ApiPropertyOptional({ example: '2027-06-30T23:59:59Z', description: 'Target date' })
-  @IsDateString()
-  @IsOptional()
-  targetDate?: string;
-
   @ApiPropertyOptional({ example: true, description: 'Set as default logical fund' })
   @IsBoolean()
   @IsOptional()

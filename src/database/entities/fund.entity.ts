@@ -28,12 +28,6 @@ export class FundEntity extends BaseEntity {
   @Column({ name: 'is_default', type: 'boolean', default: false })
   isDefault: boolean;
 
-  @Column({ name: 'target_amount', type: 'decimal', precision: 15, scale: 2, nullable: true })
-  targetAmount?: number | null;
-
-  @Column({ name: 'target_date', type: 'timestamp with time zone', nullable: true })
-  targetDate?: Date | null;
-
   @Column({ type: 'text', nullable: true })
   notes?: string | null;
 

@@ -24,20 +24,6 @@ export class CreateFundDto {
   @IsEnum(FundType)
   type: FundType;
 
-  @ApiPropertyOptional({ example: 1000000, description: 'Target amount for savings or goal funds' })
-  @IsNumber()
-  @Min(0)
-  @IsOptional()
-  targetAmount?: number;
-
-  @ApiPropertyOptional({
-    example: '2026-12-31T23:59:59Z',
-    description: 'Target date to reach goal',
-  })
-  @IsDateString()
-  @IsOptional()
-  targetDate?: string;
-
   @ApiPropertyOptional({
     example: false,
     description: 'Set as default logical fund for unallocated income',
