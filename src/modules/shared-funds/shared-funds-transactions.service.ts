@@ -1,11 +1,14 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { DEFAULT_SYNC_STATUS } from '../../common/constants/sync-status.constants';
+import { SharedFundEntryType } from '../../common/enums/shared-fund-entry-type.enum';
 import { SharedFundStatus } from '../../common/enums/shared-fund-status.enum';
+import { AccountEntity } from '../../database/entities/account.entity';
+import { PersonEntity } from '../../database/entities/person.entity';
 import { SharedFundContributionEntity } from '../../database/entities/shared-fund-contribution.entity';
 import { CurrencyService } from '../reference/currency.service';
-import { CreateContributionDto, RecordWithdrawalDto } from './dto';
+import { CreateContributionDto, RecordWithdrawalDto, RefundContributionDto } from './dto';
 import { SharedFundsService } from './shared-funds.service';
 
 @Injectable()
@@ -13,6 +16,10 @@ export class SharedFundsTransactionsService {
   constructor(
     @InjectRepository(SharedFundContributionEntity)
     private readonly contributionRepository: Repository<SharedFundContributionEntity>,
+    @InjectRepository(AccountEntity)
+    private readonly accountRepository: Repository<AccountEntity>,
+    @InjectRepository(PersonEntity)
+    private readonly personRepository: Repository<PersonEntity>,
     private readonly sharedFundsService: SharedFundsService,
     private readonly currencyService: CurrencyService,
   ) {}
@@ -33,10 +40,44 @@ export class SharedFundsTransactionsService {
       );
     }
 
-    if (!dto.contributorProfileId && !dto.tempContributorName) {
+    let personId: string | null = null;
+    let contributorProfileId: string | null = null;
+
+    if (dto.personId) {
+      const person = await this.personRepository.findOne({
+        where: { id: dto.personId, profileId: creatorProfileId },
+      });
+      if (!person) {
+        throw new NotFoundException(`Contact person with ID '${dto.personId}' not found`);
+      }
+      personId = person.id;
+    } else if (dto.contributorProfileId) {
+      // Check if contributorProfileId is actually a personId from the people contacts table
+      const person = await this.personRepository.findOne({
+        where: { id: dto.contributorProfileId, profileId: creatorProfileId },
+      });
+      if (person) {
+        personId = person.id;
+      } else {
+        contributorProfileId = dto.contributorProfileId;
+      }
+    }
+
+    if (!personId && !contributorProfileId && !dto.tempContributorName) {
       throw new BadRequestException(
-        'Contribution must provide either a registered contributor profile ID or a temporary contributor name.',
+        'Contribution must provide a contact person, registered profile ID, or a temporary contributor name.',
       );
+    }
+
+    if (dto.accountId) {
+      const account = await this.accountRepository.findOne({
+        where: { id: dto.accountId, profileId: creatorProfileId },
+      });
+      if (!account) {
+        throw new NotFoundException(
+          `Receiving account with ID '${dto.accountId}' not found in active profile`,
+        );
+      }
     }
 
     this.currencyService.assertValidCurrency(dto.currency);
@@ -45,8 +86,11 @@ export class SharedFundsTransactionsService {
 
     const contribution = this.contributionRepository.create({
       sharedFundId: sharedFund.id,
-      contributorProfileId: dto.contributorProfileId ?? null,
+      personId,
+      contributorProfileId,
       tempContributorName: dto.tempContributorName ?? null,
+      accountId: dto.accountId ?? null,
+      type: SharedFundEntryType.CONTRIBUTION,
       amount: validContributionAmount,
       currency: dto.currency,
       note: dto.note ?? null,
@@ -72,14 +116,28 @@ export class SharedFundsTransactionsService {
       );
     }
 
+    if (sharedFund.allowWithdrawals === false) {
+      throw new BadRequestException(
+        'Withdrawals are not permitted for this shared fund according to its creation policy.',
+      );
+    }
+
+    if (dto.accountId) {
+      const account = await this.accountRepository.findOne({
+        where: { id: dto.accountId, profileId: creatorProfileId },
+      });
+      if (!account) {
+        throw new NotFoundException(
+          `Source account with ID '${dto.accountId}' not found in active profile`,
+        );
+      }
+    }
+
     this.currencyService.assertValidCurrency(dto.currency);
     this.currencyService.assertValidAmount(dto.amount, dto.currency);
     const validWithdrawalAmount = this.currencyService.round(dto.amount, dto.currency);
 
-    const availableBalance = (sharedFund.contributions || []).reduce(
-      (sum, c) => sum + Number(c.amount),
-      0,
-    );
+    const availableBalance = sharedFund.currentBalance ?? 0;
     if (availableBalance < validWithdrawalAmount) {
       throw new BadRequestException(
         `Insufficient balance in shared fund. Available: ${availableBalance.toFixed(2)}, Requested: ${validWithdrawalAmount.toFixed(2)}`,
@@ -88,7 +146,9 @@ export class SharedFundsTransactionsService {
 
     const withdrawal = this.contributionRepository.create({
       sharedFundId: sharedFund.id,
-      amount: -Math.abs(validWithdrawalAmount),
+      accountId: dto.accountId ?? null,
+      type: SharedFundEntryType.WITHDRAWAL,
+      amount: validWithdrawalAmount,
       currency: dto.currency,
       note: dto.note ? `[WITHDRAWAL] ${dto.note}` : '[WITHDRAWAL]',
       syncStatus: DEFAULT_SYNC_STATUS,
@@ -101,5 +161,84 @@ export class SharedFundsTransactionsService {
       sharedFundId: sharedFund.id,
       amount: dto.amount,
     };
+  }
+
+  /**
+   * Issues an individual refund for a specific contribution (UC-410).
+   */
+  async refundContribution(
+    creatorProfileId: string,
+    sharedFundId: string,
+    contributionId: string,
+    dto: RefundContributionDto,
+  ): Promise<SharedFundContributionEntity> {
+    const sharedFund = await this.sharedFundsService.findOne(creatorProfileId, sharedFundId);
+
+    if (sharedFund.status !== SharedFundStatus.OPEN) {
+      throw new BadRequestException(
+        `Cannot issue refunds on a shared fund in '${sharedFund.status}' status.`,
+      );
+    }
+
+    if (!sharedFund.isRefundable) {
+      throw new BadRequestException(
+        'This shared fund was created with a non-refundable policy. Refunds are permanently locked and prohibited.',
+      );
+    }
+
+    const contribution = await this.contributionRepository.findOne({
+      where: { id: contributionId, sharedFundId: sharedFund.id },
+    });
+    if (!contribution) {
+      throw new NotFoundException(
+        `Contribution with ID '${contributionId}' not found in this fund`,
+      );
+    }
+
+    if (contribution.type !== SharedFundEntryType.CONTRIBUTION) {
+      throw new BadRequestException('Can only refund contribution records.');
+    }
+
+    const existingRefund = await this.contributionRepository.findOne({
+      where: { refundedContributionId: contribution.id },
+    });
+    if (existingRefund) {
+      throw new BadRequestException('This contribution has already been refunded.');
+    }
+
+    if (dto.accountId) {
+      const account = await this.accountRepository.findOne({
+        where: { id: dto.accountId, profileId: creatorProfileId },
+      });
+      if (!account) {
+        throw new NotFoundException(`Source refund account with ID '${dto.accountId}' not found`);
+      }
+    }
+
+    const availableBalance = sharedFund.currentBalance ?? 0;
+    const refundAmount = Number(contribution.amount);
+    if (availableBalance < refundAmount) {
+      throw new BadRequestException(
+        `Insufficient balance in shared fund to issue refund. Available: ${availableBalance.toFixed(2)}, Refund: ${refundAmount.toFixed(2)}`,
+      );
+    }
+
+    const refund = this.contributionRepository.create({
+      sharedFundId: sharedFund.id,
+      personId: contribution.personId,
+      contributorProfileId: contribution.contributorProfileId,
+      tempContributorName: contribution.tempContributorName,
+      accountId: dto.accountId ?? null,
+      type: SharedFundEntryType.REFUND,
+      refundedContributionId: contribution.id,
+      amount: refundAmount,
+      currency: contribution.currency,
+      note: dto.note
+        ? `[REFUND] ${dto.note}`
+        : `[REFUND] Refund for contribution #${contribution.id.slice(0, 8)}`,
+      syncStatus: DEFAULT_SYNC_STATUS,
+    });
+
+    return this.contributionRepository.save(refund);
   }
 }

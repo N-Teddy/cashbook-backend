@@ -18,6 +18,14 @@ export class CreateContributionDto {
 
   @ApiPropertyOptional({
     example: '123e4567-e89b-12d3-a456-426614174000',
+    description: 'Contact person ID from people book',
+  })
+  @IsUUID()
+  @IsOptional()
+  personId?: string;
+
+  @ApiPropertyOptional({
+    example: '123e4567-e89b-12d3-a456-426614174000',
     description: 'Registered contributor profile ID (if app user)',
   })
   @IsUUID()
@@ -32,6 +40,14 @@ export class CreateContributionDto {
   @IsOptional()
   @MaxLength(100)
   tempContributorName?: string;
+
+  @ApiPropertyOptional({
+    example: '123e4567-e89b-12d3-a456-426614174000',
+    description: 'Optional receiving account ID where contribution is deposited',
+  })
+  @IsUUID()
+  @IsOptional()
+  accountId?: string;
 
   @ApiPropertyOptional({ example: 'Cash contribution at dinner', description: 'Optional note' })
   @IsString()

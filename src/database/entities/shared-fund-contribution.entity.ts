@@ -1,5 +1,8 @@
 import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
+import { SharedFundEntryType } from '../../common/enums/shared-fund-entry-type.enum';
+import { AccountEntity } from './account.entity';
 import { BaseEntity } from './base.entity';
+import { PersonEntity } from './person.entity';
 import { ProfileEntity } from './profile.entity';
 import { SharedFundEntity } from './shared-fund.entity';
 
@@ -18,6 +21,14 @@ export class SharedFundContributionEntity extends BaseEntity {
   sharedFund: SharedFundEntity;
 
   @Index()
+  @Column({ name: 'person_id', type: 'uuid', nullable: true })
+  personId?: string | null;
+
+  @ManyToOne(() => PersonEntity, { onDelete: 'SET NULL', nullable: true })
+  @JoinColumn({ name: 'person_id' })
+  person?: PersonEntity | null;
+
+  @Index()
   @Column({ name: 'contributor_profile_id', type: 'uuid', nullable: true })
   contributorProfileId?: string | null;
 
@@ -27,6 +38,25 @@ export class SharedFundContributionEntity extends BaseEntity {
 
   @Column({ name: 'temp_contributor_name', type: 'varchar', length: 100, nullable: true })
   tempContributorName?: string | null;
+
+  @Column({
+    type: 'enum',
+    enum: SharedFundEntryType,
+    default: SharedFundEntryType.CONTRIBUTION,
+  })
+  type: SharedFundEntryType;
+
+  @Index()
+  @Column({ name: 'account_id', type: 'uuid', nullable: true })
+  accountId?: string | null;
+
+  @ManyToOne(() => AccountEntity, { onDelete: 'SET NULL', nullable: true })
+  @JoinColumn({ name: 'account_id' })
+  account?: AccountEntity | null;
+
+  @Index()
+  @Column({ name: 'refunded_contribution_id', type: 'uuid', nullable: true })
+  refundedContributionId?: string | null;
 
   @Column({ type: 'decimal', precision: 15, scale: 2 })
   amount: number;

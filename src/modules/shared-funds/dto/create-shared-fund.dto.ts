@@ -42,6 +42,22 @@ export class CreateSharedFundDto {
 
   @ApiPropertyOptional({
     example: '123e4567-e89b-12d3-a456-426614174000',
+    description: 'Optional default receiving account ID for contributions',
+  })
+  @IsUUID()
+  @IsOptional()
+  defaultAccountId?: string;
+
+  @ApiPropertyOptional({
+    example: true,
+    description: 'Whether withdrawals are permitted from this shared fund',
+  })
+  @IsBoolean()
+  @IsOptional()
+  allowWithdrawals?: boolean;
+
+  @ApiPropertyOptional({
+    example: '123e4567-e89b-12d3-a456-426614174000',
     description: 'Optional linked logical fund ID',
   })
   @IsUUID()

@@ -2,7 +2,9 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { DEFAULT_SYNC_STATUS } from '../../common/constants/sync-status.constants';
+import { SharedFundEntryType } from '../../common/enums/shared-fund-entry-type.enum';
 import { SharedFundStatus } from '../../common/enums/shared-fund-status.enum';
+import { PersonEntity } from '../../database/entities/person.entity';
 import { ProfileEntity } from '../../database/entities/profile.entity';
 import { SharedFundEntity } from '../../database/entities/shared-fund.entity';
 import { SharedFundContributionEntity } from '../../database/entities/shared-fund-contribution.entity';
@@ -21,7 +23,45 @@ export class SharedFundsService {
     private readonly contributionRepository: Repository<SharedFundContributionEntity>,
     @InjectRepository(ProfileEntity)
     private readonly profileRepository: Repository<ProfileEntity>,
+    @InjectRepository(PersonEntity)
+    private readonly personRepository: Repository<PersonEntity>,
   ) {}
+
+  /**
+   * Helper to dynamically compute balance metrics for a shared fund.
+   */
+  private calculateStats(sharedFund: SharedFundEntity): SharedFundEntity {
+    const entries = sharedFund.contributions || [];
+    let totalCollected = 0;
+    let totalWithdrawn = 0;
+    let totalRefunded = 0;
+    const uniqueContributors = new Set<string>();
+
+    for (const item of entries) {
+      const amt = Math.abs(Number(item.amount) || 0);
+      if (item.type === SharedFundEntryType.WITHDRAWAL || Number(item.amount) < 0) {
+        totalWithdrawn += amt;
+      } else if (item.type === SharedFundEntryType.REFUND) {
+        totalRefunded += amt;
+      } else {
+        totalCollected += amt;
+        if (item.personId) {
+          uniqueContributors.add(`c:${item.personId}`);
+        } else if (item.contributorProfileId) {
+          uniqueContributors.add(`p:${item.contributorProfileId}`);
+        } else if (item.tempContributorName) {
+          uniqueContributors.add(`t:${item.tempContributorName.trim().toLowerCase()}`);
+        }
+      }
+    }
+
+    sharedFund.totalCollected = totalCollected;
+    sharedFund.totalWithdrawn = totalWithdrawn;
+    sharedFund.totalRefunded = totalRefunded;
+    sharedFund.currentBalance = Math.max(0, totalCollected - totalWithdrawn - totalRefunded);
+    sharedFund.contributorCount = uniqueContributors.size;
+    return sharedFund;
+  }
 
   /**
    * Retrieves all shared funds created by the profile space.
@@ -30,7 +70,10 @@ export class SharedFundsService {
     const qb = this.sharedFundRepository
       .createQueryBuilder('sf')
       .leftJoinAndSelect('sf.contributions', 'contribution')
+      .leftJoinAndSelect('contribution.person', 'person')
       .leftJoinAndSelect('contribution.contributorProfile', 'contributorProfile')
+      .leftJoinAndSelect('contribution.account', 'account')
+      .leftJoinAndSelect('sf.defaultAccount', 'defaultAccount')
       .where('sf.creator_profile_id = :creatorProfileId', { creatorProfileId });
 
     if (!query.includeArchived) {
@@ -43,7 +86,8 @@ export class SharedFundsService {
 
     qb.orderBy('sf.createdAt', 'DESC');
 
-    return qb.getMany();
+    const funds = await qb.getMany();
+    return funds.map((fund) => this.calculateStats(fund));
   }
 
   /**
@@ -54,9 +98,17 @@ export class SharedFundsService {
       where: { id, creatorProfileId },
       relations: {
         contributions: {
+          person: true,
           contributorProfile: true,
+          account: true,
         },
         fund: true,
+        defaultAccount: true,
+      },
+      order: {
+        contributions: {
+          createdAt: 'DESC',
+        },
       },
     });
 
@@ -64,7 +116,7 @@ export class SharedFundsService {
       throw new NotFoundException(`Shared fund with ID '${id}' not found`);
     }
 
-    return sharedFund;
+    return this.calculateStats(sharedFund);
   }
 
   /**
@@ -79,12 +131,15 @@ export class SharedFundsService {
       description: dto.description ?? null,
       targetAmount: dto.targetAmount ?? null,
       isRefundable: dto.isRefundable ?? true,
+      allowWithdrawals: dto.allowWithdrawals ?? true,
+      defaultAccountId: dto.defaultAccountId ?? null,
       fundId: dto.fundId ?? null,
       status: SharedFundStatus.OPEN,
       syncStatus: DEFAULT_SYNC_STATUS,
     });
 
-    return this.sharedFundRepository.save(sharedFund);
+    const saved = await this.sharedFundRepository.save(sharedFund);
+    return this.findOne(creatorProfileId, saved.id);
   }
 
   /**
@@ -101,14 +156,10 @@ export class SharedFundsService {
     const sharedFund = await this.findOne(creatorProfileId, id);
 
     if (dto.status === SharedFundStatus.CLOSED && sharedFund.status !== SharedFundStatus.CLOSED) {
-      // TODO: Enforce exact net-zero balance check (contributions minus withdrawals === 0) once ledger engine is integrated.
-      const totalCollected = (sharedFund.contributions || []).reduce(
-        (sum, c) => sum + Number(c.amount),
-        0,
-      );
-      if (totalCollected > 0) {
+      const remainingBalance = sharedFund.currentBalance ?? 0;
+      if (remainingBalance > 0) {
         throw new BadRequestException(
-          'Cannot close shared fund with active un-refunded or un-distributed balance. Please distribute or refund contributions first.',
+          `Cannot close shared fund with remaining balance of ${remainingBalance.toFixed(2)}. Please distribute or refund contributions first.`,
         );
       }
     }
@@ -118,7 +169,8 @@ export class SharedFundsService {
     if (dto.targetAmount !== undefined) sharedFund.targetAmount = dto.targetAmount;
     if (dto.status !== undefined) sharedFund.status = dto.status;
 
-    return this.sharedFundRepository.save(sharedFund);
+    await this.sharedFundRepository.save(sharedFund);
+    return this.findOne(creatorProfileId, id);
   }
 
   /**
@@ -147,7 +199,7 @@ export class SharedFundsService {
   }
 
   /**
-   * Promotes a temporary contributor name to a registered app user Profile ID.
+   * Promotes a temporary contributor name to a Contact Person ID or registered Profile ID.
    */
   async promoteContributor(
     creatorProfileId: string,
@@ -156,16 +208,55 @@ export class SharedFundsService {
   ): Promise<{ message: string; promotedCount: number }> {
     await this.findOne(creatorProfileId, sharedFundId);
 
-    const targetProfile = await this.profileRepository.findOne({
-      where: { id: dto.contributorProfileId },
-    });
-    if (!targetProfile) {
-      throw new NotFoundException(`Target profile with ID '${dto.contributorProfileId}' not found`);
+    let updateFields: {
+      personId?: string | null;
+      contributorProfileId?: string | null;
+      tempContributorName: null;
+    };
+
+    if (dto.personId) {
+      const person = await this.personRepository.findOne({
+        where: { id: dto.personId, profileId: creatorProfileId },
+      });
+      if (!person) {
+        throw new NotFoundException(`Contact person with ID '${dto.personId}' not found`);
+      }
+      updateFields = { personId: person.id, contributorProfileId: null, tempContributorName: null };
+    } else if (dto.contributorProfileId) {
+      // Check if contributorProfileId is actually a contact person ID
+      const person = await this.personRepository.findOne({
+        where: { id: dto.contributorProfileId, profileId: creatorProfileId },
+      });
+      if (person) {
+        updateFields = {
+          personId: person.id,
+          contributorProfileId: null,
+          tempContributorName: null,
+        };
+      } else {
+        const targetProfile = await this.profileRepository.findOne({
+          where: { id: dto.contributorProfileId },
+        });
+        if (!targetProfile) {
+          throw new NotFoundException(
+            `Target profile with ID '${dto.contributorProfileId}' not found`,
+          );
+        }
+        updateFields = {
+          contributorProfileId: dto.contributorProfileId,
+          personId: null,
+          tempContributorName: null,
+        };
+      }
+    } else {
+      throw new BadRequestException(
+        'Must provide either personId or contributorProfileId for promotion',
+      );
     }
 
     const result = await this.contributionRepository.update(
       { sharedFundId, tempContributorName: dto.tempContributorName },
-      { contributorProfileId: dto.contributorProfileId, tempContributorName: null },
+      updateFields,
     );
 
     if (!result.affected || result.affected === 0) {
@@ -175,7 +266,7 @@ export class SharedFundsService {
     }
 
     return {
-      message: `Promoted contributor '${dto.tempContributorName}' to registered profile successfully`,
+      message: `Promoted contributor '${dto.tempContributorName}' successfully`,
       promotedCount: result.affected,
     };
   }
@@ -193,7 +284,8 @@ export class SharedFundsService {
     }
 
     sharedFund.status = SharedFundStatus.CANCELLED;
-    return this.sharedFundRepository.save(sharedFund);
+    await this.sharedFundRepository.save(sharedFund);
+    return this.findOne(creatorProfileId, id);
   }
 
   /**
@@ -201,9 +293,9 @@ export class SharedFundsService {
    */
   async archive(creatorProfileId: string, id: string): Promise<SharedFundEntity> {
     const sharedFund = await this.findOne(creatorProfileId, id);
-    // TODO: Enforce zero-balance check once ledger engine is integrated.
     sharedFund.archivedAt = new Date();
-    return this.sharedFundRepository.save(sharedFund);
+    await this.sharedFundRepository.save(sharedFund);
+    return this.findOne(creatorProfileId, id);
   }
 
   /**
@@ -212,15 +304,24 @@ export class SharedFundsService {
   async unarchive(creatorProfileId: string, id: string): Promise<SharedFundEntity> {
     const sharedFund = await this.findOne(creatorProfileId, id);
     sharedFund.archivedAt = null;
-    return this.sharedFundRepository.save(sharedFund);
+    await this.sharedFundRepository.save(sharedFund);
+    return this.findOne(creatorProfileId, id);
   }
 
   /**
    * Soft deletes a shared fund.
+   * UC-407: Cannot delete if transaction history exists.
    */
   async delete(creatorProfileId: string, id: string): Promise<{ message: string }> {
     await this.findOne(creatorProfileId, id);
-    // TODO: Enforce zero-balance check once ledger engine is integrated.
+
+    const count = await this.contributionRepository.count({ where: { sharedFundId: id } });
+    if (count > 0) {
+      throw new BadRequestException(
+        'This fund contains transaction history and cannot be deleted. You can archive or cancel it instead.',
+      );
+    }
+
     await this.sharedFundRepository.softDelete(id);
     return { message: 'Shared fund deleted successfully' };
   }

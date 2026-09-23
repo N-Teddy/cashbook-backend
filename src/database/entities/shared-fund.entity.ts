@@ -1,5 +1,6 @@
 import { Column, Entity, Index, JoinColumn, ManyToOne, OneToMany } from 'typeorm';
 import { SharedFundStatus } from '../../common/enums/shared-fund-status.enum';
+import { AccountEntity } from './account.entity';
 import { BaseEntity } from './base.entity';
 import { FundEntity } from './fund.entity';
 import { ProfileEntity } from './profile.entity';
@@ -23,6 +24,14 @@ export class SharedFundEntity extends BaseEntity {
   @JoinColumn({ name: 'fund_id' })
   fund?: FundEntity | null;
 
+  @Index()
+  @Column({ name: 'default_account_id', type: 'uuid', nullable: true })
+  defaultAccountId?: string | null;
+
+  @ManyToOne(() => AccountEntity, { onDelete: 'SET NULL', nullable: true })
+  @JoinColumn({ name: 'default_account_id' })
+  defaultAccount?: AccountEntity | null;
+
   @Column({ type: 'varchar', length: 100 })
   name: string;
 
@@ -34,6 +43,9 @@ export class SharedFundEntity extends BaseEntity {
 
   @Column({ name: 'is_refundable', type: 'boolean', default: true })
   isRefundable: boolean;
+
+  @Column({ name: 'allow_withdrawals', type: 'boolean', default: true })
+  allowWithdrawals: boolean;
 
   @Column({ type: 'enum', enum: SharedFundStatus, default: SharedFundStatus.DRAFT })
   status: SharedFundStatus;
@@ -49,4 +61,10 @@ export class SharedFundEntity extends BaseEntity {
     (contribution) => contribution.sharedFund,
   )
   contributions: SharedFundContributionEntity[];
+
+  currentBalance?: number;
+  totalCollected?: number;
+  totalWithdrawn?: number;
+  totalRefunded?: number;
+  contributorCount?: number;
 }

@@ -20,7 +20,7 @@ import { ActiveProfile } from '../../common/decorators/active-profile.decorator'
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { ProfileContextGuard } from '../../common/guards/profile-context.guard';
 import { SharedFundContributionEntity } from '../../database/entities/shared-fund-contribution.entity';
-import { CreateContributionDto, RecordWithdrawalDto } from './dto';
+import { CreateContributionDto, RecordWithdrawalDto, RefundContributionDto } from './dto';
 import { SharedFundsTransactionsService } from './shared-funds-transactions.service';
 
 @ApiTags('Shared Funds Transactions')
@@ -57,5 +57,20 @@ export class SharedFundsTransactionsController {
     @Body() dto: RecordWithdrawalDto,
   ): Promise<{ message: string; sharedFundId: string; amount: number }> {
     return this.sharedFundsTransactionsService.recordWithdrawal(profileId, id, dto);
+  }
+
+  @Post(':id/contributions/:cid/refund')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Issue an individual refund for a specific contribution (UC-410)' })
+  @ApiParam({ name: 'id', description: 'Shared Fund UUID', type: 'string' })
+  @ApiParam({ name: 'cid', description: 'Contribution UUID to refund', type: 'string' })
+  @ApiResponse({ status: 200, description: 'Contribution refunded successfully' })
+  async refundContribution(
+    @ActiveProfile() profileId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('cid', ParseUUIDPipe) cid: string,
+    @Body() dto: RefundContributionDto,
+  ): Promise<SharedFundContributionEntity> {
+    return this.sharedFundsTransactionsService.refundContribution(profileId, id, cid, dto);
   }
 }
