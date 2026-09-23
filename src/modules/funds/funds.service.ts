@@ -41,7 +41,13 @@ export class FundsService {
 
     qb.orderBy('fund.is_default', 'DESC').addOrderBy('fund.name', 'ASC');
 
-    return qb.getMany();
+    const funds = await qb.getMany();
+    const balanceMap = await this.ledgerService.getFundBalances(profileId);
+
+    return funds.map((fund) => {
+      fund.currentBalance = balanceMap.get(fund.id) ?? 0;
+      return fund;
+    });
   }
 
   /**
@@ -55,6 +61,8 @@ export class FundsService {
     if (!fund) {
       throw new NotFoundException(`Logical fund with ID '${id}' not found`);
     }
+
+    fund.currentBalance = await this.ledgerService.getFundBalance(profileId, id);
 
     return fund;
   }
@@ -219,6 +227,7 @@ export class FundsService {
         }
       }
 
+      savedFund.currentBalance = dto.initialAmount ?? 0;
       return savedFund;
     });
   }
@@ -256,7 +265,9 @@ export class FundsService {
       if (dto.color !== undefined) fund.color = dto.color;
       if (dto.notes !== undefined) fund.notes = dto.notes;
 
-      return manager.save(fund);
+      const updated = await manager.save(fund);
+      updated.currentBalance = await this.ledgerService.getFundBalance(profileId, id, manager);
+      return updated;
     });
   }
 
@@ -283,6 +294,7 @@ export class FundsService {
         await manager.save(fund);
       }
 
+      fund.currentBalance = await this.ledgerService.getFundBalance(profileId, id, manager);
       return fund;
     });
   }
@@ -430,7 +442,9 @@ export class FundsService {
     }
 
     fund.archivedAt = new Date();
-    return this.fundRepository.save(fund);
+    const saved = await this.fundRepository.save(fund);
+    saved.currentBalance = 0;
+    return saved;
   }
 
   /**
@@ -440,7 +454,9 @@ export class FundsService {
     const fund = await this.findOne(profileId, id);
 
     fund.archivedAt = null;
-    return this.fundRepository.save(fund);
+    const saved = await this.fundRepository.save(fund);
+    saved.currentBalance = await this.ledgerService.getFundBalance(profileId, id);
+    return saved;
   }
 
   /**
