@@ -112,6 +112,17 @@ export class TransactionsService {
       qb.andWhere('tags.slug = :tagSlug', { tagSlug: query.tagSlug });
     }
 
+    if (query.personId) {
+      qb.andWhere('people.id = :personId', { personId: query.personId });
+    }
+
+    if (query.search?.trim()) {
+      qb.andWhere(
+        '(LOWER(transaction.description) LIKE :search OR LOWER(category.name) LIKE :search)',
+        { search: `%${query.search.trim().toLowerCase()}%` },
+      );
+    }
+
     if (query.type) {
       qb.andWhere('transaction.type = :type', { type: query.type });
     }

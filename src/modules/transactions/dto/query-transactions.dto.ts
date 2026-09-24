@@ -44,6 +44,16 @@ export class QueryTransactionsDto {
   @IsOptional()
   tagSlug?: string;
 
+  @ApiPropertyOptional({ description: 'Filter by associated Person ID' })
+  @IsUUID()
+  @IsOptional()
+  personId?: string;
+
+  @ApiPropertyOptional({ description: 'Search keyword across description or category' })
+  @IsString()
+  @IsOptional()
+  search?: string;
+
   @ApiPropertyOptional({ enum: TransactionType, description: 'Filter by Transaction Type' })
   @IsEnum(TransactionType)
   @IsOptional()
