@@ -4,6 +4,7 @@ import { IsNull, Repository } from 'typeorm';
 import { DEFAULT_SYNC_STATUS } from '../../common/constants/sync-status.constants';
 import { CollectionStatus } from '../../common/enums/collection-status.enum';
 import { CollectionEntity } from '../../database/entities/collection.entity';
+import { TransactionEntity } from '../../database/entities/transaction.entity';
 import { CreateCollectionDto } from './dto/create-collection.dto';
 import { QueryCollectionsDto } from './dto/query-collections.dto';
 import { UpdateCollectionDto } from './dto/update-collection.dto';
@@ -13,6 +14,8 @@ export class CollectionsService {
   constructor(
     @InjectRepository(CollectionEntity)
     private readonly collectionRepository: Repository<CollectionEntity>,
+    @InjectRepository(TransactionEntity)
+    private readonly transactionRepository: Repository<TransactionEntity>,
   ) {}
 
   /**
@@ -206,9 +209,20 @@ export class CollectionsService {
 
   /**
    * Soft deletes a collection.
+   * Business Rule 4 / UC-505: Deletion is only permitted if zero transactions reference the collection.
    */
   async delete(profileId: string, id: string): Promise<{ message: string }> {
     const collection = await this.findOne(profileId, id);
+
+    const txCount = await this.transactionRepository.count({
+      where: { collectionId: id, profileId },
+    });
+
+    if (txCount > 0) {
+      throw new BadRequestException(
+        'This collection has transaction history. It cannot be deleted, but you can archive it instead.',
+      );
+    }
 
     if (collection.isFocus) {
       collection.isFocus = false;

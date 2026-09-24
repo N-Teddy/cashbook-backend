@@ -24,6 +24,7 @@ import { ActiveProfile } from '../../common/decorators/active-profile.decorator'
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { ProfileContextGuard } from '../../common/guards/profile-context.guard';
 import { CollectionEntity } from '../../database/entities/collection.entity';
+import { LedgerService } from '../ledger/ledger.service';
 import { CollectionsService } from './collections.service';
 import { CreateCollectionDto } from './dto/create-collection.dto';
 import { QueryCollectionsDto } from './dto/query-collections.dto';
@@ -35,7 +36,10 @@ import { UpdateCollectionDto } from './dto/update-collection.dto';
 @ApiBearerAuth('JWT-auth')
 @ApiHeader({ name: 'x-profile-id', description: 'Active Profile ID', required: true })
 export class CollectionsController {
-  constructor(private readonly collectionsService: CollectionsService) {}
+  constructor(
+    private readonly collectionsService: CollectionsService,
+    private readonly ledgerService: LedgerService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: 'List collections belonging to active profile' })
@@ -63,6 +67,14 @@ export class CollectionsController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<CollectionEntity> {
     return this.collectionsService.findOne(profileId, id);
+  }
+
+  @Get(':id/summary')
+  @ApiOperation({ summary: 'Get financial summary for collection' })
+  @ApiParam({ name: 'id', description: 'Collection UUID', type: 'string' })
+  @ApiResponse({ status: 200, description: 'Financial summary of collection.' })
+  async getSummary(@ActiveProfile() profileId: string, @Param('id', ParseUUIDPipe) id: string) {
+    return this.ledgerService.getCollectionSummary(profileId, id);
   }
 
   @Post()
