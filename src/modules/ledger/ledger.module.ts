@@ -5,6 +5,7 @@ import {
   CollectionEntity,
   FundEntity,
   PersonEntity,
+  PlaceEntity,
   TransactionEntity,
   TransactionSplitSourceEntity,
 } from '../../database/entities';
@@ -17,6 +18,7 @@ import { LedgerService } from './ledger.service';
       TransactionSplitSourceEntity,
       PersonEntity,
       CollectionEntity,
+      PlaceEntity,
       AccountEntity,
       FundEntity,
     ]),

@@ -63,6 +63,14 @@ export class PlacesController {
     return this.placesService.findOne(profileId, id);
   }
 
+  @Get(':id/summary')
+  @ApiOperation({ summary: 'Get financial summary and metrics for a place' })
+  @ApiParam({ name: 'id', description: 'Place UUID', type: 'string' })
+  @ApiResponse({ status: 200, description: 'Place financial summary.' })
+  async getSummary(@ActiveProfile() profileId: string, @Param('id', ParseUUIDPipe) id: string) {
+    return this.placesService.getSummary(profileId, id);
+  }
+
   @Post()
   @ApiOperation({ summary: 'Create a new place' })
   @ApiResponse({ status: 201, description: 'Place created successfully.' })

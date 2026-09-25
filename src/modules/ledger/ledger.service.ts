@@ -7,6 +7,7 @@ import {
   AccountEntity,
   CollectionEntity,
   PersonEntity,
+  PlaceEntity,
   TransactionEntity,
   TransactionSplitSourceEntity,
 } from '../../database/entities';
@@ -30,6 +31,14 @@ export interface CollectionSummary {
   transactionCount: number;
 }
 
+export interface PlaceSummary {
+  placeId: string;
+  totalIncome: number;
+  totalExpense: number;
+  netAmount: number;
+  transactionCount: number;
+}
+
 @Injectable()
 export class LedgerService {
   constructor(
@@ -41,6 +50,8 @@ export class LedgerService {
     private readonly personRepository: Repository<PersonEntity>,
     @InjectRepository(CollectionEntity)
     private readonly collectionRepository: Repository<CollectionEntity>,
+    @InjectRepository(PlaceEntity)
+    private readonly placeRepository: Repository<PlaceEntity>,
     @InjectRepository(AccountEntity)
     private readonly accountRepository: Repository<AccountEntity>,
     private readonly currencyService: CurrencyService,
@@ -583,6 +594,50 @@ export class LedgerService {
 
     return {
       collectionId: collection.id,
+      totalIncome: totalIncome.toNumber(),
+      totalExpense: totalExpense.toNumber(),
+      netAmount: totalIncome.minus(totalExpense).toNumber(),
+      transactionCount: transactions.length,
+    };
+  }
+
+  /**
+   * Dynamically aggregates financial metrics for a Place.
+   */
+  async getPlaceSummary(
+    profileId: string,
+    placeId: string,
+    manager?: EntityManager,
+  ): Promise<PlaceSummary> {
+    const placeRepo = manager ? manager.getRepository(PlaceEntity) : this.placeRepository;
+    const txRepo = this.getTxRepo(manager);
+
+    const place = await placeRepo.findOne({
+      where: { id: placeId, profileId },
+    });
+
+    if (!place) {
+      throw new NotFoundException(`Place with ID '${placeId}' not found`);
+    }
+
+    const transactions = await txRepo.find({
+      where: { profileId, placeId, isReversed: false },
+    });
+
+    let totalIncome = new Decimal(0);
+    let totalExpense = new Decimal(0);
+
+    for (const tx of transactions) {
+      const amount = new Decimal(tx.amount || '0');
+      if (tx.type === TransactionType.INCOME) {
+        totalIncome = totalIncome.plus(amount);
+      } else if (tx.type === TransactionType.EXPENSE) {
+        totalExpense = totalExpense.plus(amount);
+      }
+    }
+
+    return {
+      placeId: place.id,
       totalIncome: totalIncome.toNumber(),
       totalExpense: totalExpense.toNumber(),
       netAmount: totalIncome.minus(totalExpense).toNumber(),

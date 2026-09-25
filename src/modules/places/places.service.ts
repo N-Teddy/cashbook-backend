@@ -1,9 +1,11 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { DEFAULT_SYNC_STATUS } from '../../common/constants/sync-status.constants';
 import { PlaceType } from '../../common/enums/place-type.enum';
 import { PlaceEntity } from '../../database/entities/place.entity';
+import { TransactionEntity } from '../../database/entities/transaction.entity';
+import { LedgerService } from '../ledger/ledger.service';
 import { UploadService } from '../upload/upload.service';
 import { CreatePlaceDto } from './dto/create-place.dto';
 import { QueryPlacesDto } from './dto/query-places.dto';
@@ -14,6 +16,9 @@ export class PlacesService {
   constructor(
     @InjectRepository(PlaceEntity)
     private readonly placeRepository: Repository<PlaceEntity>,
+    @InjectRepository(TransactionEntity)
+    private readonly transactionRepository: Repository<TransactionEntity>,
+    private readonly ledgerService: LedgerService,
     private readonly uploadService: UploadService,
   ) {}
 
@@ -112,13 +117,30 @@ export class PlacesService {
   }
 
   /**
-   * Soft deletes a place.
+   * Soft deletes a place with audit protection (UC-605).
    */
   async delete(profileId: string, id: string): Promise<{ message: string }> {
     await this.findOne(profileId, id);
 
+    const txCount = await this.transactionRepository.count({
+      where: { placeId: id, profileId },
+    });
+
+    if (txCount > 0) {
+      throw new BadRequestException(
+        'This place has transaction history and cannot be deleted. You can archive it instead to preserve audit history.',
+      );
+    }
+
     await this.placeRepository.softDelete(id);
     return { message: 'Place deleted successfully' };
+  }
+
+  /**
+   * Retrieves aggregated financial summary for a place (UC-606).
+   */
+  async getSummary(profileId: string, id: string) {
+    return this.ledgerService.getPlaceSummary(profileId, id);
   }
 
   async uploadImage(
