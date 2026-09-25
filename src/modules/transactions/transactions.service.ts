@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, IsNull, Repository } from 'typeorm';
+import { EntityManager, In, IsNull, Repository } from 'typeorm';
 import { DEFAULT_SYNC_STATUS } from '../../common/constants/sync-status.constants';
 import { TransactionType } from '../../common/enums/transaction-type.enum';
 import { applyPagination } from '../../common/utils/pagination.util';
@@ -164,8 +164,13 @@ export class TransactionsService {
   /**
    * Finds a single transaction by ID for the active profile space.
    */
-  async findOne(profileId: string, id: string): Promise<TransactionEntity> {
-    const transaction = await this.transactionRepository.findOne({
+  async findOne(
+    profileId: string,
+    id: string,
+    manager?: EntityManager,
+  ): Promise<TransactionEntity> {
+    const repo = manager ? manager.getRepository(TransactionEntity) : this.transactionRepository;
+    const transaction = await repo.findOne({
       where: { id, profileId },
       relations: {
         account: true,
@@ -460,7 +465,7 @@ export class TransactionsService {
         await manager.save(attachmentEntities);
       }
 
-      return this.findOne(profileId, savedTransaction.id);
+      return this.findOne(profileId, savedTransaction.id, manager);
     });
   }
 
@@ -517,7 +522,7 @@ export class TransactionsService {
       });
 
       const savedReversal = await manager.save(reversal);
-      return this.findOne(profileId, savedReversal.id);
+      return this.findOne(profileId, savedReversal.id, manager);
     });
   }
 
