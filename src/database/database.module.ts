@@ -19,6 +19,7 @@ import { AppConfigService } from '../common/config/config.service';
         autoLoadEntities: true,
         synchronize: configService.dbSynchronize,
         logging: configService.dbLogging,
+        ssl: configService.isProduction ? { rejectUnauthorized: false } : false,
       }),
     }),
   ],
