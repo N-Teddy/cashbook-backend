@@ -54,12 +54,10 @@ export class OtpService {
 
     await this.otpRepository.save(otpEntity);
 
-    try {
-      await this.notificationsService.sendOtpEmail(cleanEmail, code, type);
-    } catch (error) {
-      // Don't rethrow — OTP is saved in DB, user can retry via resend-otp
+    // Fire email sending asynchronously so HTTP request doesn't hang on slow/unreachable SMTP
+    this.notificationsService.sendOtpEmail(cleanEmail, code, type).catch((error) => {
       console.error(`Failed to send OTP email to ${cleanEmail}:`, error);
-    }
+    });
   }
 
   async verifyOtp(email: string, code: string, type: OtpType): Promise<boolean> {

@@ -17,6 +17,9 @@ export class NotificationsService {
       host: this.configService.smtpHost,
       port: this.configService.smtpPort,
       secure: this.configService.smtpSecure,
+      connectionTimeout: 5000,
+      greetingTimeout: 5000,
+      socketTimeout: 5000,
       auth:
         this.configService.smtpUser && this.configService.smtpPass
           ? {
