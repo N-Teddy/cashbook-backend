@@ -7,32 +7,17 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
-  UseGuards,
 } from '@nestjs/common';
-import {
-  ApiBearerAuth,
-  ApiHeader,
-  ApiOperation,
-  ApiParam,
-  ApiResponse,
-  ApiTags,
-} from '@nestjs/swagger';
+import { ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { ActiveProfile } from '../../../common/decorators/active-profile.decorator';
-import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
-import { ProfileContextGuard } from '../../../common/guards/profile-context.guard';
+import { ProfileScoped } from '../../../common/decorators/profile-scoped.decorator';
 import { PromoteContributorDto } from '../dto/promote-contributor.dto';
 import { UpdateContributorNameDto } from '../dto/update-contributor-name.dto';
 import { SharedFundContributorsService } from '../services/shared-fund-contributors.service';
 
 @ApiTags('Shared Fund Contributors')
-@ApiBearerAuth('JWT-auth')
-@ApiHeader({
-  name: 'x-profile-id',
-  description: 'Active profile context ID',
-  required: true,
-})
-@UseGuards(JwtAuthGuard, ProfileContextGuard)
 @Controller('shared-funds')
+@ProfileScoped()
 export class SharedFundContributorsController {
   constructor(private readonly sharedFundContributorsService: SharedFundContributorsService) {}
 

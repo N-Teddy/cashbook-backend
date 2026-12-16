@@ -1,24 +1,7 @@
-import {
-  Body,
-  Controller,
-  Get,
-  Param,
-  ParseUUIDPipe,
-  Post,
-  Query,
-  UseGuards,
-} from '@nestjs/common';
-import {
-  ApiBearerAuth,
-  ApiHeader,
-  ApiOperation,
-  ApiParam,
-  ApiResponse,
-  ApiTags,
-} from '@nestjs/swagger';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { ActiveProfile } from '../../../common/decorators/active-profile.decorator';
-import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
-import { ProfileContextGuard } from '../../../common/guards/profile-context.guard';
+import { ProfileScoped } from '../../../common/decorators/profile-scoped.decorator';
 import { TransactionEntity } from '../../../database/entities/transaction.entity';
 import { CreateTransactionDto, QueryTransactionsDto } from '../dto';
 import { TransactionQueryService } from '../services/transaction-query.service';
@@ -26,9 +9,7 @@ import { TransactionsService } from '../services/transactions.service';
 
 @ApiTags('Transactions')
 @Controller('transactions')
-@UseGuards(JwtAuthGuard, ProfileContextGuard)
-@ApiBearerAuth('JWT-auth')
-@ApiHeader({ name: 'x-profile-id', description: 'Active Profile ID', required: true })
+@ProfileScoped()
 export class TransactionsController {
   constructor(
     private readonly transactionsService: TransactionsService,

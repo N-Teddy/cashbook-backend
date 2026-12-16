@@ -1,16 +1,13 @@
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiHeader, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { Controller, Get, Query } from '@nestjs/common';
+import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { ActiveProfile } from '../../../common/decorators/active-profile.decorator';
-import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
-import { ProfileContextGuard } from '../../../common/guards/profile-context.guard';
+import { ProfileScoped } from '../../../common/decorators/profile-scoped.decorator';
 import { QueryReportsDto } from '../dto/query-reports.dto';
 import { ReportsService } from '../services/reports.service';
 
 @ApiTags('Reports')
 @Controller('reports')
-@UseGuards(JwtAuthGuard, ProfileContextGuard)
-@ApiBearerAuth('JWT-auth')
-@ApiHeader({ name: 'x-profile-id', description: 'Active Profile ID', required: true })
+@ProfileScoped()
 export class ReportsController {
   constructor(private readonly reportsService: ReportsService) {}
 

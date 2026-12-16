@@ -11,23 +11,19 @@ import {
   Post,
   Query,
   UploadedFile,
-  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
-  ApiBearerAuth,
   ApiBody,
   ApiConsumes,
-  ApiHeader,
   ApiOperation,
   ApiParam,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
 import { ActiveProfile } from '../../../common/decorators/active-profile.decorator';
-import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
-import { ProfileContextGuard } from '../../../common/guards/profile-context.guard';
+import { ProfileScoped } from '../../../common/decorators/profile-scoped.decorator';
 import { PersonEntity } from '../../../database/entities/person.entity';
 import { CreatePersonDto } from '../dto/create-person.dto';
 import { QueryPeopleDto } from '../dto/query-people.dto';
@@ -36,9 +32,7 @@ import { PeopleService, PersonDebtSummary } from '../services/people.service';
 
 @ApiTags('People')
 @Controller('people')
-@UseGuards(JwtAuthGuard, ProfileContextGuard)
-@ApiBearerAuth('JWT-auth')
-@ApiHeader({ name: 'x-profile-id', description: 'Active Profile ID', required: true })
+@ProfileScoped()
 export class PeopleController {
   constructor(private readonly peopleService: PeopleService) {}
 

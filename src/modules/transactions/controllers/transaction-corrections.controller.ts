@@ -7,19 +7,10 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
-  UseGuards,
 } from '@nestjs/common';
-import {
-  ApiBearerAuth,
-  ApiHeader,
-  ApiOperation,
-  ApiParam,
-  ApiResponse,
-  ApiTags,
-} from '@nestjs/swagger';
+import { ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { ActiveProfile } from '../../../common/decorators/active-profile.decorator';
-import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
-import { ProfileContextGuard } from '../../../common/guards/profile-context.guard';
+import { ProfileScoped } from '../../../common/decorators/profile-scoped.decorator';
 import { TransactionEntity } from '../../../database/entities/transaction.entity';
 import { ReverseTransactionDto, UpdateTransactionMetadataDto } from '../dto';
 import { TransactionMetadataService } from '../services/transaction-metadata.service';
@@ -27,9 +18,7 @@ import { TransactionReversalService } from '../services/transaction-reversal.ser
 
 @ApiTags('Transaction Corrections')
 @Controller('transactions')
-@UseGuards(JwtAuthGuard, ProfileContextGuard)
-@ApiBearerAuth('JWT-auth')
-@ApiHeader({ name: 'x-profile-id', description: 'Active Profile ID', required: true })
+@ProfileScoped()
 export class TransactionCorrectionsController {
   constructor(
     private readonly transactionReversalService: TransactionReversalService,

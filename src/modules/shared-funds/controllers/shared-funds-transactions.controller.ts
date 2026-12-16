@@ -1,37 +1,14 @@
-import {
-  Body,
-  Controller,
-  HttpCode,
-  HttpStatus,
-  Param,
-  ParseUUIDPipe,
-  Post,
-  UseGuards,
-} from '@nestjs/common';
-import {
-  ApiBearerAuth,
-  ApiHeader,
-  ApiOperation,
-  ApiParam,
-  ApiResponse,
-  ApiTags,
-} from '@nestjs/swagger';
+import { Body, Controller, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { ActiveProfile } from '../../../common/decorators/active-profile.decorator';
-import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
-import { ProfileContextGuard } from '../../../common/guards/profile-context.guard';
+import { ProfileScoped } from '../../../common/decorators/profile-scoped.decorator';
 import { SharedFundContributionEntity } from '../../../database/entities/shared-fund-contribution.entity';
 import { CreateContributionDto, RecordWithdrawalDto, RefundContributionDto } from '../dto';
 import { SharedFundsTransactionsService } from '../services/shared-funds-transactions.service';
 
 @ApiTags('Shared Fund Transactions')
-@ApiBearerAuth('JWT-auth')
-@ApiHeader({
-  name: 'x-profile-id',
-  description: 'Active profile context ID',
-  required: true,
-})
-@UseGuards(JwtAuthGuard, ProfileContextGuard)
 @Controller('shared-funds')
+@ProfileScoped()
 export class SharedFundsTransactionsController {
   constructor(private readonly sharedFundsTransactionsService: SharedFundsTransactionsService) {}
 

@@ -10,19 +10,10 @@ import {
   Patch,
   Post,
   Query,
-  UseGuards,
 } from '@nestjs/common';
-import {
-  ApiBearerAuth,
-  ApiHeader,
-  ApiOperation,
-  ApiParam,
-  ApiResponse,
-  ApiTags,
-} from '@nestjs/swagger';
+import { ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { ActiveProfile } from '../../../common/decorators/active-profile.decorator';
-import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
-import { ProfileContextGuard } from '../../../common/guards/profile-context.guard';
+import { ProfileScoped } from '../../../common/decorators/profile-scoped.decorator';
 import { CollectionEntity } from '../../../database/entities/collection.entity';
 import { LedgerService } from '../../ledger/services/ledger.service';
 import { CreateCollectionDto } from '../dto/create-collection.dto';
@@ -32,9 +23,7 @@ import { CollectionsService } from '../services/collections.service';
 
 @ApiTags('Collections')
 @Controller('collections')
-@UseGuards(JwtAuthGuard, ProfileContextGuard)
-@ApiBearerAuth('JWT-auth')
-@ApiHeader({ name: 'x-profile-id', description: 'Active Profile ID', required: true })
+@ProfileScoped()
 export class CollectionsController {
   constructor(
     private readonly collectionsService: CollectionsService,

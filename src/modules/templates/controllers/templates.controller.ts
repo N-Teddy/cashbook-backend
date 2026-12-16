@@ -8,19 +8,10 @@ import {
   Patch,
   Post,
   Query,
-  UseGuards,
 } from '@nestjs/common';
-import {
-  ApiBearerAuth,
-  ApiHeader,
-  ApiOperation,
-  ApiQuery,
-  ApiResponse,
-  ApiTags,
-} from '@nestjs/swagger';
+import { ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { ActiveProfile } from '../../../common/decorators/active-profile.decorator';
-import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
-import { ProfileContextGuard } from '../../../common/guards/profile-context.guard';
+import { ProfileScoped } from '../../../common/decorators/profile-scoped.decorator';
 import { CreateTemplateDto } from '../dto/create-template.dto';
 import { ExecuteTemplateDto } from '../dto/execute-template.dto';
 import { QueryTemplatesDto } from '../dto/query-templates.dto';
@@ -28,10 +19,8 @@ import { UpdateTemplateDto } from '../dto/update-template.dto';
 import { TemplatesService } from '../services/templates.service';
 
 @ApiTags('Transaction Templates')
-@ApiBearerAuth()
-@UseGuards(JwtAuthGuard, ProfileContextGuard)
-@ApiHeader({ name: 'x-profile-id', description: 'Active Profile ID', required: true })
 @Controller('templates')
+@ProfileScoped()
 export class TemplatesController {
   constructor(private readonly templatesService: TemplatesService) {}
 

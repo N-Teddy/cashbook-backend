@@ -1,24 +1,14 @@
-import {
-  Body,
-  Controller,
-  Get,
-  Param,
-  ParseUUIDPipe,
-  Post,
-  Query,
-  UseGuards,
-} from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { ActiveProfile } from '../../../common/decorators/active-profile.decorator';
-import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
-import { ProfileContextGuard } from '../../../common/guards/profile-context.guard';
+import { ProfileScoped } from '../../../common/decorators/profile-scoped.decorator';
 import { QueryTransactionsDto } from '../../transactions/dto/query-transactions.dto';
 import { ReconcileAccountDto, TransferFundsDto } from '../dto';
 import { AccountsTransactionsService } from '../services/accounts-transactions.service';
 
 @ApiTags('Account Transfers & Statements')
 @Controller('accounts')
-@UseGuards(JwtAuthGuard, ProfileContextGuard)
+@ProfileScoped()
 export class AccountsTransactionsController {
   constructor(private readonly accountsTransactionsService: AccountsTransactionsService) {}
 

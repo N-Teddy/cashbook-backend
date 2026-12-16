@@ -10,19 +10,10 @@ import {
   Patch,
   Post,
   Query,
-  UseGuards,
 } from '@nestjs/common';
-import {
-  ApiBearerAuth,
-  ApiHeader,
-  ApiOperation,
-  ApiParam,
-  ApiResponse,
-  ApiTags,
-} from '@nestjs/swagger';
+import { ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { ActiveProfile } from '../../../common/decorators/active-profile.decorator';
-import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
-import { ProfileContextGuard } from '../../../common/guards/profile-context.guard';
+import { ProfileScoped } from '../../../common/decorators/profile-scoped.decorator';
 import { SharedFundEntity } from '../../../database/entities/shared-fund.entity';
 import { CreateSharedFundDto } from '../dto/create-shared-fund.dto';
 import { QuerySharedFundsDto } from '../dto/query-shared-funds.dto';
@@ -30,14 +21,8 @@ import { UpdateSharedFundDto } from '../dto/update-shared-fund.dto';
 import { SharedFundsService } from '../services/shared-funds.service';
 
 @ApiTags('Shared Funds')
-@ApiBearerAuth('JWT-auth')
-@ApiHeader({
-  name: 'x-profile-id',
-  description: 'Active profile context ID',
-  required: true,
-})
-@UseGuards(JwtAuthGuard, ProfileContextGuard)
 @Controller('shared-funds')
+@ProfileScoped()
 export class SharedFundsController {
   constructor(private readonly sharedFundsService: SharedFundsService) {}
 

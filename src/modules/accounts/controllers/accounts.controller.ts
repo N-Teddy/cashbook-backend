@@ -10,19 +10,10 @@ import {
   Patch,
   Post,
   Query,
-  UseGuards,
 } from '@nestjs/common';
-import {
-  ApiBearerAuth,
-  ApiHeader,
-  ApiOperation,
-  ApiParam,
-  ApiResponse,
-  ApiTags,
-} from '@nestjs/swagger';
+import { ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { ActiveProfile } from '../../../common/decorators/active-profile.decorator';
-import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
-import { ProfileContextGuard } from '../../../common/guards/profile-context.guard';
+import { ProfileScoped } from '../../../common/decorators/profile-scoped.decorator';
 import { AccountEntity } from '../../../database/entities/account.entity';
 import { CreateAccountDto } from '../dto/create-account.dto';
 import { QueryAccountsDto } from '../dto/query-accounts.dto';
@@ -31,9 +22,7 @@ import { AccountsService } from '../services/accounts.service';
 
 @ApiTags('Accounts')
 @Controller('accounts')
-@UseGuards(JwtAuthGuard, ProfileContextGuard)
-@ApiBearerAuth('JWT-auth')
-@ApiHeader({ name: 'x-profile-id', description: 'Active Profile ID', required: true })
+@ProfileScoped()
 export class AccountsController {
   constructor(private readonly accountsService: AccountsService) {}
 
