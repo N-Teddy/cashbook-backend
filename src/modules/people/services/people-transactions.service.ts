@@ -2,7 +2,6 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
 import { GiftDirection, RepaymentDirection, TransactionType } from '../../../common/enums';
-import { applyPagination } from '../../../common/utils/pagination.util';
 import {
   AccountEntity,
   PersonEntity,
@@ -13,6 +12,7 @@ import { BalanceGuardService } from '../../ledger/services/balance-guard.service
 import { LedgerService } from '../../ledger/services/ledger.service';
 import { CurrencyService } from '../../reference/services/currency.service';
 import { QueryTransactionsDto } from '../../transactions/dto';
+import { TransactionQueryService } from '../../transactions/services/transaction-query.service';
 import {
   BorrowMoneyDto,
   LendMoneyDto,
@@ -36,6 +36,7 @@ export class PeopleTransactionsService {
     private readonly ledgerService: LedgerService,
     private readonly currencyService: CurrencyService,
     private readonly balanceGuard: BalanceGuardService,
+    private readonly transactionQueryService: TransactionQueryService,
   ) {}
 
   /**
@@ -295,31 +296,7 @@ export class PeopleTransactionsService {
    */
   async getPersonTransactions(profileId: string, personId: string, query: QueryTransactionsDto) {
     await this.findPersonOrThrow(profileId, personId);
-
-    const page = query.page ?? 1;
-    const limit = query.limit ?? 20;
-
-    const qb = this.transactionRepository
-      .createQueryBuilder('transaction')
-      .innerJoin('transaction.people', 'person', 'person.id = :personId', { personId })
-      .leftJoinAndSelect('transaction.account', 'account')
-      .where('transaction.profile_id = :profileId', { profileId });
-
-    if (!query.includeArchived) {
-      qb.andWhere('transaction.archived_at IS NULL');
-    }
-
-    qb.orderBy('transaction.date', 'DESC').addOrderBy('transaction.createdAt', 'DESC');
-
-    applyPagination(qb, { page, limit });
-    const [items, total] = await qb.getManyAndCount();
-
-    return {
-      data: items,
-      total,
-      page,
-      limit,
-      totalPages: Math.ceil(total / limit),
-    };
+    // Same list, filters and relations as GET /transactions, pinned to this contact.
+    return this.transactionQueryService.findAll(profileId, { ...query, personId });
   }
 }

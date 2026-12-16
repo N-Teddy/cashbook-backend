@@ -7,6 +7,7 @@ import {
   TransactionEntity,
 } from '../../database/entities';
 import { LedgerModule } from '../ledger/ledger.module';
+import { TransactionsModule } from '../transactions/transactions.module';
 import { UploadModule } from '../upload';
 import { PeopleController } from './controllers/people.controller';
 import { PeopleTransactionsController } from './controllers/people-transactions.controller';
@@ -18,6 +19,7 @@ import { PeopleTransactionsService } from './services/people-transactions.servic
     TypeOrmModule.forFeature([PersonEntity, ProfileEntity, TransactionEntity, AccountEntity]),
     UploadModule,
     LedgerModule,
+    TransactionsModule,
   ],
   controllers: [PeopleController, PeopleTransactionsController],
   providers: [PeopleService, PeopleTransactionsService],

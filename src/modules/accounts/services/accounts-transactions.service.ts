@@ -4,14 +4,13 @@ import Decimal from 'decimal.js';
 import { Repository } from 'typeorm';
 import { DEFAULT_SYNC_STATUS } from '../../../common/constants/sync-status.constants';
 import { TransactionType } from '../../../common/enums/transaction-type.enum';
-import { applyPagination } from '../../../common/utils/pagination.util';
-import { endDateExclusive } from '../../../common/utils/time.util';
 import { AccountEntity, TransactionEntity } from '../../../database/entities';
 import { saveLinkedPair } from '../../ledger/linked-pair.util';
 import { BalanceGuardService } from '../../ledger/services/balance-guard.service';
 import { LedgerService } from '../../ledger/services/ledger.service';
 import { CurrencyService } from '../../reference/services/currency.service';
 import { QueryTransactionsDto } from '../../transactions/dto/query-transactions.dto';
+import { TransactionQueryService } from '../../transactions/services/transaction-query.service';
 import { ReconcileAccountDto, TransferFundsDto } from '../dto';
 
 @Injectable()
@@ -24,6 +23,7 @@ export class AccountsTransactionsService {
     private readonly ledgerService: LedgerService,
     private readonly currencyService: CurrencyService,
     private readonly balanceGuard: BalanceGuardService,
+    private readonly transactionQueryService: TransactionQueryService,
   ) {}
 
   /**
@@ -214,48 +214,8 @@ export class AccountsTransactionsService {
       throw new NotFoundException(`Account with ID '${accountId}' not found`);
     }
 
-    const page = query.page ?? 1;
-    const limit = query.limit ?? 20;
-
-    const qb = this.transactionRepository
-      .createQueryBuilder('transaction')
-      .leftJoinAndSelect('transaction.account', 'account')
-      .leftJoinAndSelect('transaction.category', 'category')
-      .leftJoinAndSelect('transaction.splitSources', 'splitSources')
-      .leftJoinAndSelect('splitSources.account', 'splitAccount')
-      .leftJoinAndSelect('transaction.people', 'people')
-      .leftJoinAndSelect('transaction.tags', 'tags')
-      .where('transaction.profile_id = :profileId', { profileId })
-      .andWhere('(transaction.account_id = :accountId OR splitSources.account_id = :accountId)', {
-        accountId,
-      });
-
-    if (!query.includeArchived) {
-      qb.andWhere('transaction.archived_at IS NULL');
-    }
-
-    if (query.type) {
-      qb.andWhere('transaction.type = :type', { type: query.type });
-    }
-
-    if (query.startDate) {
-      qb.andWhere('transaction.date >= :startDate', {
-        startDate: new Date(query.startDate),
-      });
-    }
-
-    if (query.endDate) {
-      qb.andWhere('transaction.date < :endDate', {
-        endDate: endDateExclusive(query.endDate),
-      });
-    }
-
-    qb.orderBy('transaction.date', 'DESC').addOrderBy('transaction.createdAt', 'DESC');
-    applyPagination(qb, { page, limit });
-
-    const [data, total] = await qb.getManyAndCount();
-    const totalPages = Math.ceil(total / limit);
-
+    // Same list, filters and relations as GET /transactions, pinned to this account.
+    const page = await this.transactionQueryService.findAll(profileId, { ...query, accountId });
     const currentBalance = await this.ledgerService.getAccountBalance(profileId, accountId);
 
     return {
@@ -267,11 +227,7 @@ export class AccountsTransactionsService {
         isDefault: account.isDefault,
         currentBalance,
       },
-      data,
-      total,
-      page,
-      limit,
-      totalPages,
+      ...page,
     };
   }
 }

@@ -39,10 +39,13 @@ export class TransactionQueryService {
       qb.andWhere('transaction.archived_at IS NULL');
     }
 
+    // Filters on to-many relations use EXISTS so the selected relation lists stay complete.
     if (query.accountId) {
-      qb.andWhere('(transaction.account_id = :accountId OR splitSources.account_id = :accountId)', {
-        accountId: query.accountId,
-      });
+      qb.andWhere(
+        `(transaction.account_id = :accountId OR EXISTS (SELECT 1 FROM transaction_split_sources fs
+          WHERE fs.transaction_id = transaction.id AND fs.account_id = :accountId))`,
+        { accountId: query.accountId },
+      );
     }
 
     if (query.fundId) {
@@ -68,11 +71,19 @@ export class TransactionQueryService {
     }
 
     if (query.tagSlug) {
-      qb.andWhere('tags.slug = :tagSlug', { tagSlug: query.tagSlug });
+      qb.andWhere(
+        `EXISTS (SELECT 1 FROM transaction_tags ft
+          WHERE ft.transaction_id = transaction.id AND ft.tag_slug = :tagSlug)`,
+        { tagSlug: query.tagSlug },
+      );
     }
 
     if (query.personId) {
-      qb.andWhere('people.id = :personId', { personId: query.personId });
+      qb.andWhere(
+        `EXISTS (SELECT 1 FROM transaction_people fp
+          WHERE fp.transaction_id = transaction.id AND fp.person_id = :personId)`,
+        { personId: query.personId },
+      );
     }
 
     if (query.search?.trim()) {
