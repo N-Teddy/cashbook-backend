@@ -3,7 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
-import { Repository } from 'typeorm';
+import { LessThan, Repository } from 'typeorm';
 import { AppConfigService } from '../../common/config/config.service';
 import { RESPONSE_CODES } from '../../common/constants/response-codes';
 import { OtpType } from '../../common/enums/otp-type.enum';
@@ -25,6 +25,9 @@ import { VerifyOtpDto } from './dto/verify-otp.dto';
 import { VerifyResetCodeDto } from './dto/verify-reset-code.dto';
 import { GoogleAuthService } from './google-auth.service';
 import { OtpService } from './otp.service';
+
+// A refresh token presented again within this window is a client racing itself, not theft.
+const REFRESH_REUSE_GRACE_MS = 30_000;
 
 @Injectable()
 export class AuthService {
@@ -137,28 +140,18 @@ export class AuthService {
     user.lastLoginAt = new Date();
     await this.userRepository.save(user);
 
-    const tokens = await this.generateTokens(user);
-
-    const activeProfiles = user.profiles ? user.profiles.filter((p) => !p.deletedAt) : [];
-    const defaultProfile = activeProfiles.find((p) => p.isDefault) || activeProfiles[0];
-
-    return {
-      user: {
-        id: user.id,
-        email: user.email,
-        providers: user.providers,
-        emailVerified: user.emailVerified,
-        profileCompleted: user.profileCompleted,
-      },
-      tokens,
-      hasProfiles: activeProfiles.length > 0,
-      defaultProfileId: defaultProfile?.id,
-    };
+    return this.buildAuthResponse(user, await this.generateTokens(user));
   }
 
   async googleAuth(dto: GoogleAuthDto): Promise<AuthResponse> {
     const googlePayload = await this.googleAuthService.verifyIdToken(dto.idToken);
     const { email, sub: googleId } = googlePayload;
+
+    if (!googlePayload.emailVerified) {
+      throw new CustomErrorException(RESPONSE_CODES.UNAUTHORIZED, {
+        message: 'Google account email is not verified.',
+      });
+    }
 
     let user = await this.userRepository.findOne({
       where: [{ googleId }, { email }],
@@ -183,6 +176,10 @@ export class AuthService {
         user.providers.push('google');
       }
       if (!user.emailVerified) {
+        // Whoever set a password on this unverified account never proved they own the email:
+        // drop it, or a pre-registered attacker keeps a working password after the owner arrives.
+        user.passwordHash = null;
+        user.providers = user.providers.filter((p) => p !== 'email_password');
         user.emailVerified = true;
       }
 
@@ -190,23 +187,7 @@ export class AuthService {
       await this.userRepository.save(user);
     }
 
-    const tokens = await this.generateTokens(user);
-
-    const activeProfiles = user.profiles ? user.profiles.filter((p) => !p.deletedAt) : [];
-    const defaultProfile = activeProfiles.find((p) => p.isDefault) || activeProfiles[0];
-
-    return {
-      user: {
-        id: user.id,
-        email: user.email,
-        providers: user.providers,
-        emailVerified: user.emailVerified,
-        profileCompleted: user.profileCompleted,
-      },
-      tokens,
-      hasProfiles: activeProfiles.length > 0,
-      defaultProfileId: defaultProfile?.id,
-    };
+    return this.buildAuthResponse(user, await this.generateTokens(user));
   }
 
   async verifyEmail(dto: VerifyOtpDto): Promise<AuthResponse> {
@@ -228,23 +209,7 @@ export class AuthService {
     user.lastLoginAt = new Date();
     await this.userRepository.save(user);
 
-    const tokens = await this.generateTokens(user);
-
-    const activeProfiles = user.profiles ? user.profiles.filter((p) => !p.deletedAt) : [];
-    const defaultProfile = activeProfiles.find((p) => p.isDefault) || activeProfiles[0];
-
-    return {
-      user: {
-        id: user.id,
-        email: user.email,
-        providers: user.providers,
-        emailVerified: true,
-        profileCompleted: user.profileCompleted,
-      },
-      tokens,
-      hasProfiles: activeProfiles.length > 0,
-      defaultProfileId: defaultProfile?.id,
-    };
+    return this.buildAuthResponse(user, await this.generateTokens(user));
   }
 
   async resendOtp(dto: ResendOtpDto): Promise<{ message: string }> {
@@ -299,24 +264,35 @@ export class AuthService {
       });
     }
 
-    if (matchedRecord.isRevoked) {
-      // Possible token reuse attack — revoke all sessions for safety and bump tokenVersion
-      await this.refreshTokenRepository.update({ userId: payload.sub }, { isRevoked: true });
-      await this.userRepository.increment({ id: payload.sub }, 'tokenVersion', 1);
-      throw new CustomErrorException(RESPONSE_CODES.TOKEN_EXPIRED, {
-        message: 'Refresh token already used. All sessions revoked for security.',
-      });
-    }
-
     if (matchedRecord.expiresAt < new Date()) {
       throw new CustomErrorException(RESPONSE_CODES.TOKEN_EXPIRED, {
         message: 'Refresh token has expired.',
       });
     }
 
-    // Revoke the used token (rotation)
-    matchedRecord.isRevoked = true;
-    await this.refreshTokenRepository.save(matchedRecord);
+    // Atomic claim: of several parallel refreshes with this token, exactly one wins.
+    const claim = await this.refreshTokenRepository.update(
+      { id: matchedRecord.id, isRevoked: false },
+      { isRevoked: true },
+    );
+
+    if (!claim.affected) {
+      const usedLongAgo =
+        matchedRecord.isRevoked &&
+        matchedRecord.updatedAt.getTime() < Date.now() - REFRESH_REUSE_GRACE_MS;
+      if (usedLongAgo) {
+        // Reuse well after rotation: likely a stolen token. Revoke every session.
+        await this.refreshTokenRepository.update({ userId: payload.sub }, { isRevoked: true });
+        await this.userRepository.increment({ id: payload.sub }, 'tokenVersion', 1);
+        throw new CustomErrorException(RESPONSE_CODES.TOKEN_EXPIRED, {
+          message: 'Refresh token already used. All sessions revoked for security.',
+        });
+      }
+      // A parallel request from the same client just rotated it; that one carries the new tokens.
+      throw new CustomErrorException(RESPONSE_CODES.TOKEN_EXPIRED, {
+        message: 'Refresh token already rotated.',
+      });
+    }
 
     const user = await this.userRepository.findOne({ where: { id: payload.sub } });
     if (!user) {
@@ -455,23 +431,7 @@ export class AuthService {
     user.emailVerified = true;
     await this.userRepository.save(user);
 
-    const tokens = await this.generateTokens(user);
-
-    const activeProfiles = user.profiles ? user.profiles.filter((p) => !p.deletedAt) : [];
-    const defaultProfile = activeProfiles.find((p) => p.isDefault) || activeProfiles[0];
-
-    return {
-      user: {
-        id: user.id,
-        email: user.email,
-        providers: user.providers,
-        emailVerified: true,
-        profileCompleted: user.profileCompleted,
-      },
-      tokens,
-      hasProfiles: activeProfiles.length > 0,
-      defaultProfileId: defaultProfile?.id,
-    };
+    return this.buildAuthResponse(user, await this.generateTokens(user));
   }
 
   async getMe(user: UserEntity): Promise<AuthResponse> {
@@ -484,25 +444,30 @@ export class AuthService {
       throw new CustomErrorException(RESPONSE_CODES.USER_NOT_FOUND);
     }
 
-    const activeProfiles = freshUser.profiles ? freshUser.profiles.filter((p) => !p.deletedAt) : [];
+    return this.buildAuthResponse(freshUser);
+  }
+
+  private buildAuthResponse(user: UserEntity, tokens?: AuthTokens): AuthResponse {
+    const activeProfiles = (user.profiles ?? []).filter((p) => !p.deletedAt);
     const defaultProfile = activeProfiles.find((p) => p.isDefault) || activeProfiles[0];
 
     return {
       user: {
-        id: freshUser.id,
-        email: freshUser.email,
-        providers: freshUser.providers,
-        emailVerified: freshUser.emailVerified,
-        profileCompleted: freshUser.profileCompleted,
+        id: user.id,
+        email: user.email,
+        providers: user.providers,
+        emailVerified: user.emailVerified,
+        profileCompleted: user.profileCompleted,
       },
+      ...(tokens && { tokens }),
       hasProfiles: activeProfiles.length > 0,
       defaultProfileId: defaultProfile?.id,
     };
   }
 
   private async generateTokens(user: UserEntity): Promise<AuthTokens> {
-    // Clean up old revoked tokens for this user
-    await this.refreshTokenRepository.delete({ userId: user.id, isRevoked: true });
+    // Keep revoked tokens until expiry: reuse detection in refreshToken() needs them.
+    await this.refreshTokenRepository.delete({ userId: user.id, expiresAt: LessThan(new Date()) });
 
     const payload = {
       sub: user.id,

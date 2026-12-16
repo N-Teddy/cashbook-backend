@@ -60,8 +60,9 @@ export class DashboardService {
 
     // 4. Monthly Flow Metrics
     const now = new Date();
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-    const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
+    // shortcut: month boundaries are UTC; use the profile's time zone once profiles store one.
+    const startOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    const startOfNextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
 
     const monthlyTransactions = await this.transactionRepository
       .createQueryBuilder('t')
@@ -69,9 +70,10 @@ export class DashboardService {
       .andWhere('t.archived_at IS NULL')
       .andWhere('t.is_reversed = false')
       .andWhere('t.reverses_transaction_id IS NULL')
-      .andWhere('t.date >= :startOfMonth AND t.date <= :endOfMonth', {
-        startOfMonth: startOfMonth.toISOString().substring(0, 10),
-        endOfMonth: endOfMonth.toISOString().substring(0, 10),
+      .andWhere('t.linked_transaction_id IS NULL') // transfer legs are not income/expense
+      .andWhere('t.date >= :startOfMonth AND t.date < :startOfNextMonth', {
+        startOfMonth,
+        startOfNextMonth,
       })
       .getMany();
 

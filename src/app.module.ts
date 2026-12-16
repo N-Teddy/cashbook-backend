@@ -20,7 +20,6 @@ import { ProfilesModule } from './modules/profiles/profiles.module';
 import { ReferenceModule } from './modules/reference/reference.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { SharedFundsModule } from './modules/shared-funds/shared-funds.module';
-import { SyncModule } from './modules/sync/sync.module';
 import { TemplatesModule } from './modules/templates/templates.module';
 import { TransactionsModule } from './modules/transactions/transactions.module';
 import { UploadModule } from './modules/upload/upload.module';
@@ -53,7 +52,6 @@ import { UploadModule } from './modules/upload/upload.module';
     CollectionsModule,
     TransactionsModule,
     UploadModule,
-    SyncModule,
     DashboardModule,
     ReportsModule,
     TemplatesModule,

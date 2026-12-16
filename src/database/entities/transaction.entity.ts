@@ -97,6 +97,10 @@ export class TransactionEntity extends BaseEntity {
   @Column({ name: 'is_reversed', type: 'boolean', default: false })
   isReversed: boolean;
 
+  /** Other leg of a two-record transfer; both legs are reversed together. */
+  @Column({ name: 'linked_transaction_id', type: 'uuid', nullable: true })
+  linkedTransactionId?: string | null;
+
   @Column({ name: 'sync_status', type: 'varchar', length: 30, default: 'synced' })
   syncStatus: string;
 

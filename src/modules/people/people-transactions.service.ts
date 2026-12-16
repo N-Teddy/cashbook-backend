@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import { GiftDirection, RepaymentDirection, TransactionType } from '../../common/enums';
 import { applyPagination } from '../../common/utils/pagination.util';
 import {
@@ -270,17 +270,20 @@ export class PeopleTransactionsService {
       );
     }
 
-    let writeOffAmount = dto.amount;
-    if (!writeOffAmount) {
-      writeOffAmount = debtSummary.netBalance;
-    } else if (writeOffAmount > Math.abs(debtSummary.netBalance)) {
+    const outstanding = Math.abs(debtSummary.netBalance);
+    let writeOffAmount = dto.amount ?? outstanding;
+    if (writeOffAmount > outstanding) {
       throw new BadRequestException(
-        `Write-off amount (${writeOffAmount}) exceeds outstanding net debt (${debtSummary.netBalance}).`,
+        `Write-off amount (${writeOffAmount}) exceeds outstanding net debt (${outstanding}).`,
       );
     }
 
     const profile = await this.profileRepository.findOne({ where: { id: profileId } });
-    const defaultAccount = await this.accountRepository.findOne({ where: { profileId } });
+    // Cash-neutral, but the row still needs an account: prefer the default, never an archived one.
+    const defaultAccount = await this.accountRepository.findOne({
+      where: { profileId, archivedAt: IsNull() },
+      order: { isDefault: 'DESC', createdAt: 'ASC' },
+    });
     if (!defaultAccount) {
       throw new NotFoundException(`No active account found for profile '${profileId}'`);
     }
@@ -292,7 +295,8 @@ export class PeopleTransactionsService {
     const transaction = this.transactionRepository.create({
       profileId,
       type: TransactionType.WRITE_OFF,
-      amount: writeOffAmount,
+      // Signed like the net balance, so forgiving moves it toward zero in both directions.
+      amount: Math.sign(debtSummary.netBalance) * writeOffAmount,
       currency: targetCurrency,
       date: dto.date ? new Date(dto.date) : new Date(),
       description: dto.notes,

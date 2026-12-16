@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import { DEFAULT_SYNC_STATUS } from '../../common/constants/sync-status.constants';
 import { TransactionType } from '../../common/enums/transaction-type.enum';
 import { applyPagination } from '../../common/utils/pagination.util';
+import { endDateExclusive } from '../../common/utils/time.util';
 import { AccountEntity, TransactionEntity } from '../../database/entities';
 import { LedgerService } from '../ledger/ledger.service';
 import { QueryTransactionsDto } from '../transactions/dto/query-transactions.dto';
@@ -104,7 +105,10 @@ export class AccountsTransactionsService {
       });
 
       const savedOutbound = await manager.save(outboundTx);
+      inboundTx.linkedTransactionId = savedOutbound.id;
       const savedInbound = await manager.save(inboundTx);
+      savedOutbound.linkedTransactionId = savedInbound.id;
+      await manager.save(savedOutbound);
 
       const updatedFromBalance = await this.ledgerService.getAccountBalance(
         profileId,
@@ -243,8 +247,8 @@ export class AccountsTransactionsService {
     }
 
     if (query.endDate) {
-      qb.andWhere('transaction.date <= :endDate', {
-        endDate: new Date(query.endDate),
+      qb.andWhere('transaction.date < :endDate', {
+        endDate: endDateExclusive(query.endDate),
       });
     }
 

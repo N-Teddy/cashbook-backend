@@ -4,6 +4,7 @@ import { EntityManager, In, IsNull, Repository } from 'typeorm';
 import { DEFAULT_SYNC_STATUS } from '../../common/constants/sync-status.constants';
 import { TransactionType } from '../../common/enums/transaction-type.enum';
 import { applyPagination } from '../../common/utils/pagination.util';
+import { endDateExclusive } from '../../common/utils/time.util';
 import {
   AccountEntity,
   AttachmentEntity,
@@ -26,6 +27,14 @@ import {
   ReverseTransactionDto,
   UpdateTransactionMetadataDto,
 } from './dto';
+
+/** Types that take money out of an account; only these may be funded by split sources. */
+export const OUTFLOW_TYPES: TransactionType[] = [
+  TransactionType.EXPENSE,
+  TransactionType.TRANSFER,
+  TransactionType.DEBT,
+  TransactionType.GIFT,
+];
 
 @Injectable()
 export class TransactionsService {
@@ -134,8 +143,8 @@ export class TransactionsService {
     }
 
     if (query.endDate) {
-      qb.andWhere('transaction.date <= :endDate', {
-        endDate: new Date(query.endDate),
+      qb.andWhere('transaction.date < :endDate', {
+        endDate: endDateExclusive(query.endDate),
       });
     }
 
@@ -321,6 +330,13 @@ export class TransactionsService {
     const splitSources = dto.splitSources ?? [];
     const isSplit = splitSources.length > 0;
     const splitAccountsMap = new Map<string, AccountEntity>();
+    const isOutflow = OUTFLOW_TYPES.includes(dto.type);
+
+    if (isSplit && !isOutflow) {
+      throw new BadRequestException(
+        `Split funding sources are only allowed on outflow transactions, not '${dto.type}'`,
+      );
+    }
 
     if (isSplit) {
       const accountIds = splitSources.map((s) => s.accountId);
@@ -371,14 +387,6 @@ export class TransactionsService {
     // 5 & 6. Account Balance Guards & Persistence inside Database Transaction
     return this.transactionRepository.manager.transaction(async (manager) => {
       // Lock accounts involved in the transaction for pessimistic write
-      const isOutflow = [
-        TransactionType.EXPENSE,
-        TransactionType.TRANSFER,
-        TransactionType.DEBT,
-        TransactionType.GIFT,
-        TransactionType.CONTRIBUTION,
-      ].includes(dto.type);
-
       if (isOutflow) {
         if (isSplit) {
           for (const splitSource of splitSources) {
@@ -498,18 +506,41 @@ export class TransactionsService {
         throw new BadRequestException('Cannot reverse a transaction that is itself a reversal.');
       }
 
-      original.isReversed = true;
-      await manager.save(TransactionEntity, original);
-
       const reversalDate = dto.reversalDate ? new Date(dto.reversalDate) : new Date();
-      const reasonText = dto.reason ? `: ${dto.reason}` : '';
+      const savedReversal = await this.writeReversal(manager, original, reversalDate, dto.reason);
 
-      const reversal = manager.create(TransactionEntity, {
-        profileId,
+      // A transfer is two records; reversing only one leg would create or destroy money.
+      if (original.linkedTransactionId) {
+        const linked = await manager.findOne(TransactionEntity, {
+          where: { id: original.linkedTransactionId, profileId },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (linked && !linked.isReversed) {
+          await this.writeReversal(manager, linked, reversalDate, dto.reason);
+        }
+      }
+
+      return this.findOne(profileId, savedReversal.id, manager);
+    });
+  }
+
+  private async writeReversal(
+    manager: EntityManager,
+    original: TransactionEntity,
+    date: Date,
+    reason?: string,
+  ): Promise<TransactionEntity> {
+    original.isReversed = true;
+    await manager.save(TransactionEntity, original);
+
+    const reasonText = reason ? `: ${reason}` : '';
+    return manager.save(
+      manager.create(TransactionEntity, {
+        profileId: original.profileId,
         type: TransactionType.ADJUSTMENT,
         amount: original.amount,
         currency: original.currency,
-        date: reversalDate,
+        date,
         description: `Reversal of transaction ${original.id}${reasonText}`,
         accountId: original.accountId,
         fundId: original.fundId ?? null,
@@ -519,11 +550,8 @@ export class TransactionsService {
         reversesTransactionId: original.id,
         isReversed: false,
         syncStatus: DEFAULT_SYNC_STATUS,
-      });
-
-      const savedReversal = await manager.save(reversal);
-      return this.findOne(profileId, savedReversal.id, manager);
-    });
+      }),
+    );
   }
 
   /**

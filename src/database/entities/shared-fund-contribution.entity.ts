@@ -54,7 +54,8 @@ export class SharedFundContributionEntity extends BaseEntity {
   @JoinColumn({ name: 'account_id' })
   account?: AccountEntity | null;
 
-  @Index()
+  // Unique: a contribution can be refunded at most once (NULLs don't collide in Postgres).
+  @Index({ unique: true })
   @Column({ name: 'refunded_contribution_id', type: 'uuid', nullable: true })
   refundedContributionId?: string | null;
 

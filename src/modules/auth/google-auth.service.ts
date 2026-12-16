@@ -44,7 +44,7 @@ export class GoogleAuthService {
       return {
         sub: payload.sub,
         email: payload.email.toLowerCase().trim(),
-        emailVerified: payload.email_verified ?? true,
+        emailVerified: payload.email_verified === true,
         name: payload.name,
         picture: payload.picture,
       };

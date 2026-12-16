@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { DEFAULT_SYNC_STATUS } from '../../common/constants/sync-status.constants';
 import { SharedFundEntryType } from '../../common/enums/shared-fund-entry-type.enum';
 import { SharedFundStatus } from '../../common/enums/shared-fund-status.enum';
@@ -93,8 +93,13 @@ export class SharedFundsService {
   /**
    * Retrieves a specific shared fund by ID with ownership verification and summary statistics.
    */
-  async findOne(creatorProfileId: string, id: string): Promise<SharedFundEntity> {
-    const sharedFund = await this.sharedFundRepository.findOne({
+  async findOne(
+    creatorProfileId: string,
+    id: string,
+    manager?: EntityManager,
+  ): Promise<SharedFundEntity> {
+    const repo = manager ? manager.getRepository(SharedFundEntity) : this.sharedFundRepository;
+    const sharedFund = await repo.findOne({
       where: { id, creatorProfileId },
       relations: {
         contributions: {

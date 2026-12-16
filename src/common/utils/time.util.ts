@@ -1,4 +1,18 @@
 /**
+ * Exclusive upper bound for an `endDate` filter (use with `date < bound`).
+ * A bare "YYYY-MM-DD" covers that whole day (UTC); a full timestamp is inclusive.
+ */
+export function endDateExclusive(value: string): Date {
+  const bound = new Date(value);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    bound.setUTCDate(bound.getUTCDate() + 1);
+  } else {
+    bound.setTime(bound.getTime() + 1);
+  }
+  return bound;
+}
+
+/**
  * Parses a duration string (e.g., '1h', '30d', '15m') into milliseconds.
  * Defaults to 30 days if invalid.
  */

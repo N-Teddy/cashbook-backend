@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { TransactionType } from '../../common/enums/transaction-type.enum';
+import { endDateExclusive } from '../../common/utils/time.util';
 import { TransactionEntity } from '../../database/entities/transaction.entity';
 import { QueryReportsDto } from './dto/query-reports.dto';
 
@@ -25,14 +26,16 @@ export class ReportsService {
       .where('tx.profile_id = :profileId', { profileId })
       .andWhere('tx.archived_at IS NULL')
       .andWhere('tx.is_reversed = false')
-      .andWhere('tx.reverses_transaction_id IS NULL');
+      .andWhere('tx.reverses_transaction_id IS NULL')
+      // Transfer legs move money between own accounts; they are neither income nor expense.
+      .andWhere('tx.linked_transaction_id IS NULL');
 
     if (query.startDate) {
       qb.andWhere('tx.date >= :startDate', { startDate: new Date(query.startDate) });
     }
 
     if (query.endDate) {
-      qb.andWhere('tx.date <= :endDate', { endDate: new Date(query.endDate) });
+      qb.andWhere('tx.date < :endDate', { endDate: endDateExclusive(query.endDate) });
     }
 
     const transactions = await qb.getMany();

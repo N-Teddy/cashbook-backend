@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, IsNull, Repository } from 'typeorm';
+import { DataSource, In, IsNull, Repository } from 'typeorm';
 import { TransactionType } from '../../common/enums/transaction-type.enum';
 import {
   AccountEntity,
@@ -154,8 +154,11 @@ export class FundsTransactionsService {
         description:
           dto.description || `Purpose transfer from fund '${fromFund.name}' to '${toFund.name}'`,
         syncStatus: 'synced',
+        linkedTransactionId: savedOutflow.id,
       });
       const savedInflow = await manager.save(inflow);
+      savedOutflow.linkedTransactionId = savedInflow.id;
+      await manager.save(savedOutflow);
 
       return { outflowTransaction: savedOutflow, inflowTransaction: savedInflow };
     });
@@ -345,54 +348,22 @@ export class FundsTransactionsService {
     const limit = Math.max(1, Math.min(100, query.limit || 20));
     const totalBalance = await this.ledgerService.getFundBalance(profileId, fund.id);
 
-    // Compute physical account allocation breakdown for this fund
-    const transactions = await this.transactionRepository.find({
-      where: {
-        profileId,
-        fundId: fund.id,
-        isReversed: false,
-        archivedAt: IsNull(),
-      },
-      relations: { account: true },
-    });
+    // Same ledger rules as totalBalance, so the breakdown always sums to it.
+    const breakdown = await this.ledgerService.getFundAccountBreakdown(profileId, fund.id);
+    const accounts = breakdown.size
+      ? await this.accountRepository.find({
+          where: { id: In([...breakdown.keys()]), profileId },
+          withDeleted: true,
+        })
+      : [];
+    const accountById = new Map(accounts.map((a) => [a.id, a]));
 
-    const accountMap = new Map<
-      string,
-      { accountId: string; accountName: string; currency: string; balanceInFund: number }
-    >();
-
-    for (const tx of transactions) {
-      const accId = tx.accountId;
-      const accName = tx.account?.name || 'Unknown Account';
-      const curr = tx.currency || 'USD';
-      const amt = Number(tx.amount) || 0;
-
-      let entry = accountMap.get(accId);
-      if (!entry) {
-        entry = {
-          accountId: accId,
-          accountName: accName,
-          currency: curr,
-          balanceInFund: 0,
-        };
-        accountMap.set(accId, entry);
-      }
-      if (
-        tx.type === TransactionType.CONTRIBUTION ||
-        tx.type === TransactionType.INCOME ||
-        (tx.type === TransactionType.ADJUSTMENT && amt > 0)
-      ) {
-        entry.balanceInFund += amt;
-      } else if (
-        tx.type === TransactionType.EXPENSE ||
-        tx.type === TransactionType.TRANSFER ||
-        (tx.type === TransactionType.ADJUSTMENT && amt < 0)
-      ) {
-        entry.balanceInFund -= amt;
-      }
-    }
-
-    const accountBreakdown = Array.from(accountMap.values());
+    const accountBreakdown = [...breakdown].map(([accountId, balanceInFund]) => ({
+      accountId,
+      accountName: accountById.get(accountId)?.name || 'Unknown Account',
+      currency: accountById.get(accountId)?.currency || '',
+      balanceInFund,
+    }));
 
     const [paginatedTxs, total] = await this.transactionRepository.findAndCount({
       where: {

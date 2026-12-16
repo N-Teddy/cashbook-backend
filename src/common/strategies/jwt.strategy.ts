@@ -30,7 +30,8 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   }
 
   async validate(payload: JwtPayload): Promise<UserEntity> {
-    if (payload.type && payload.type !== 'access') {
+    // Strict: reset tokens share this secret and carry no `type`, so they must not pass.
+    if (payload.type !== 'access') {
       throw new UnauthorizedException('Invalid token type');
     }
 
