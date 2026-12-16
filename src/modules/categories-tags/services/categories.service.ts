@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -108,21 +109,12 @@ export class CategoriesService {
    * System defaults are read-only.
    */
   async update(profileId: string, slug: string, dto: UpdateCategoryDto): Promise<CategoryEntity> {
-    const category = await this.categoryRepository.findOne({ where: { slug } });
-
-    if (!category) {
-      throw new NotFoundException(`Category with slug '${slug}' not found`);
-    }
-
-    if (!category.profileId) {
-      throw new ForbiddenException(
-        'System default categories are read-only and cannot be modified',
-      );
-    }
-
-    if (category.profileId !== profileId) {
-      throw new ForbiddenException('You can only modify categories owned by your active profile');
-    }
+    const category = await this.findOwnedOrThrow(
+      profileId,
+      slug,
+      'modify',
+      'System default categories are read-only and cannot be modified',
+    );
 
     if (dto.name !== undefined) category.name = dto.name;
     if (dto.type !== undefined) category.type = dto.type;
@@ -136,19 +128,7 @@ export class CategoriesService {
    * Archives a custom category. Hidden from pickers but preserved for historical transactions.
    */
   async archive(profileId: string, slug: string): Promise<CategoryEntity> {
-    const category = await this.categoryRepository.findOne({ where: { slug } });
-
-    if (!category) {
-      throw new NotFoundException(`Category with slug '${slug}' not found`);
-    }
-
-    if (!category.profileId) {
-      throw new ForbiddenException('System default categories cannot be archived');
-    }
-
-    if (category.profileId !== profileId) {
-      throw new ForbiddenException('You can only archive categories owned by your active profile');
-    }
+    const category = await this.findOwnedOrThrow(profileId, slug, 'archive');
 
     category.archivedAt = new Date();
     return this.categoryRepository.save(category);
@@ -158,21 +138,7 @@ export class CategoriesService {
    * Unarchives a custom category.
    */
   async unarchive(profileId: string, slug: string): Promise<CategoryEntity> {
-    const category = await this.categoryRepository.findOne({ where: { slug } });
-
-    if (!category) {
-      throw new NotFoundException(`Category with slug '${slug}' not found`);
-    }
-
-    if (!category.profileId) {
-      throw new ForbiddenException('System default categories cannot be unarchived');
-    }
-
-    if (category.profileId !== profileId) {
-      throw new ForbiddenException(
-        'You can only unarchive categories owned by your active profile',
-      );
-    }
+    const category = await this.findOwnedOrThrow(profileId, slug, 'unarchive');
 
     category.archivedAt = null;
     return this.categoryRepository.save(category);
@@ -182,21 +148,40 @@ export class CategoriesService {
    * Soft deletes a custom category.
    */
   async delete(profileId: string, slug: string): Promise<{ message: string }> {
-    const category = await this.categoryRepository.findOne({ where: { slug } });
+    const category = await this.findOwnedOrThrow(profileId, slug, 'delete');
 
-    if (!category) {
-      throw new NotFoundException(`Category with slug '${slug}' not found`);
-    }
-
-    if (!category.profileId) {
-      throw new ForbiddenException('System default categories cannot be deleted');
-    }
-
-    if (category.profileId !== profileId) {
-      throw new ForbiddenException('You can only delete categories owned by your active profile');
+    // Archived/reversed rows count too: deleting would orphan their history.
+    const used = await this.categoryRepository.query(
+      'SELECT 1 FROM transactions WHERE category_slug = $1 LIMIT 1',
+      [slug],
+    );
+    if (used.length > 0) {
+      throw new BadRequestException(
+        `Category '${category.name}' is used by existing transactions and cannot be deleted. Archive it instead.`,
+      );
     }
 
     await this.categoryRepository.softDelete(slug);
     return { message: 'Category deleted successfully' };
+  }
+
+  /** Loads a category the active profile owns, or throws the same 404/403 every write endpoint used before. */
+  private async findOwnedOrThrow(
+    profileId: string,
+    slug: string,
+    verb: 'modify' | 'archive' | 'unarchive' | 'delete',
+    systemMessage = `System default categories cannot be ${verb}d`,
+  ): Promise<CategoryEntity> {
+    const category = await this.categoryRepository.findOne({ where: { slug } });
+    if (!category) {
+      throw new NotFoundException(`Category with slug '${slug}' not found`);
+    }
+    if (!category.profileId) {
+      throw new ForbiddenException(systemMessage);
+    }
+    if (category.profileId !== profileId) {
+      throw new ForbiddenException(`You can only ${verb} categories owned by your active profile`);
+    }
+    return category;
   }
 }
