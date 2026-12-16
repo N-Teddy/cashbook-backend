@@ -21,7 +21,6 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
-import { Throttle } from '@nestjs/throttler';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { ProfileEntity } from '../../database/entities/profile.entity';
@@ -125,7 +124,6 @@ export class ProfilesController {
   }
 
   @Post(':id/forgot-pin')
-  @Throttle({ default: { ttl: 60000, limit: 30 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Request profile PIN reset OTP code via email' })
   @ApiResponse({ status: 200, description: 'PIN reset OTP dispatched.' })
@@ -137,7 +135,6 @@ export class ProfilesController {
   }
 
   @Post(':id/reset-pin')
-  @Throttle({ default: { ttl: 60000, limit: 30 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Reset profile PIN using email OTP code' })
   @ApiResponse({ status: 200, description: 'PIN reset successfully.' })

@@ -6,7 +6,6 @@ import {
   HttpStatus,
   Logger,
 } from '@nestjs/common';
-import { ThrottlerException } from '@nestjs/throttler';
 import { Request, Response } from 'express';
 import { ErrorDefinition, RESPONSE_CODES } from '../constants/response-codes';
 import { CustomErrorException } from '../exceptions/custom-error.exception';
@@ -33,16 +32,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     let hint: string | undefined;
     let retryAfter: number | undefined;
 
-    if (exception instanceof ThrottlerException) {
-      status = HttpStatus.TOO_MANY_REQUESTS;
-      errorDef = RESPONSE_CODES.TOO_MANY_REQUESTS;
-      hint = 'You are sending requests too quickly. Please wait a moment before trying again.';
-      retryAfter = 60;
-    } else if (
-      exception instanceof Error &&
-      (exception.message?.includes('ThrottlerException') ||
-        exception.message?.includes('Too Many Requests'))
-    ) {
+    if (exception instanceof Error && exception.message?.includes('Too Many Requests')) {
       status = HttpStatus.TOO_MANY_REQUESTS;
       errorDef = RESPONSE_CODES.TOO_MANY_REQUESTS;
       hint = 'You are sending requests too quickly. Please wait a moment before trying again.';

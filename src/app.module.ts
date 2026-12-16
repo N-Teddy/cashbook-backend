@@ -1,7 +1,5 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { APP_GUARD } from '@nestjs/core';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AppConfigModule } from './common/config/config.module';
 import { envValidationSchema } from './common/config/env.validation';
 import { DatabaseModule } from './database/database.module';
@@ -32,12 +30,6 @@ import { UploadModule } from './modules/upload/upload.module';
       validationSchema: envValidationSchema,
     }),
     AppConfigModule,
-    ThrottlerModule.forRoot([
-      {
-        ttl: 60000,
-        limit: 100,
-      },
-    ]),
     DatabaseModule,
     HealthModule,
     AuthModule,
@@ -57,12 +49,6 @@ import { UploadModule } from './modules/upload/upload.module';
     TemplatesModule,
     LedgerModule,
     ReferenceModule,
-  ],
-  providers: [
-    {
-      provide: APP_GUARD,
-      useClass: ThrottlerGuard,
-    },
   ],
 })
 export class AppModule {}
