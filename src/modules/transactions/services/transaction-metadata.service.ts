@@ -1,19 +1,12 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, IsNull, Repository } from 'typeorm';
-import {
-  AttachmentEntity,
-  CategoryEntity,
-  CollectionEntity,
-  PersonEntity,
-  PlaceEntity,
-  TagEntity,
-  TransactionEntity,
-} from '../../../database/entities';
+import { Repository } from 'typeorm';
+import { AttachmentEntity, TransactionEntity } from '../../../database/entities';
 import { UploadService } from '../../upload/services/upload.service';
 import { UpdateTransactionMetadataDto } from '../dto';
 import { GENERIC_TRANSACTION_TYPES } from '../transaction-types.constants';
 import { TransactionQueryService } from './transaction-query.service';
+import { TransactionRefsService } from './transaction-refs.service';
 
 /** Non-financial edits: metadata, archiving and attachments. */
 @Injectable()
@@ -23,16 +16,7 @@ export class TransactionMetadataService {
     private readonly transactionRepository: Repository<TransactionEntity>,
     @InjectRepository(AttachmentEntity)
     private readonly attachmentRepository: Repository<AttachmentEntity>,
-    @InjectRepository(CollectionEntity)
-    private readonly collectionRepository: Repository<CollectionEntity>,
-    @InjectRepository(PlaceEntity)
-    private readonly placeRepository: Repository<PlaceEntity>,
-    @InjectRepository(PersonEntity)
-    private readonly personRepository: Repository<PersonEntity>,
-    @InjectRepository(CategoryEntity)
-    private readonly categoryRepository: Repository<CategoryEntity>,
-    @InjectRepository(TagEntity)
-    private readonly tagRepository: Repository<TagEntity>,
+    private readonly refs: TransactionRefsService,
     private readonly uploadService: UploadService,
     private readonly transactionQueryService: TransactionQueryService,
   ) {}
@@ -52,49 +36,20 @@ export class TransactionMetadataService {
       transaction.description = dto.description;
     }
 
-    if (dto.categorySlug !== undefined) {
-      if (dto.categorySlug) {
-        const category = await this.categoryRepository.findOne({
-          where: [
-            { slug: dto.categorySlug, profileId },
-            { slug: dto.categorySlug, profileId: IsNull() },
-          ],
-        });
-        if (!category) {
-          throw new NotFoundException(`Category with slug '${dto.categorySlug}' not found`);
-        }
-        transaction.categorySlug = dto.categorySlug;
-      } else {
-        transaction.categorySlug = null;
-      }
+    // Same reference rules as create; a value the transaction already has is kept as-is.
+    if (dto.categorySlug !== undefined && dto.categorySlug !== transaction.categorySlug) {
+      if (dto.categorySlug) await this.refs.category(profileId, dto.categorySlug);
+      transaction.categorySlug = dto.categorySlug || null;
     }
 
-    if (dto.collectionId !== undefined) {
-      if (dto.collectionId) {
-        const collection = await this.collectionRepository.findOne({
-          where: { id: dto.collectionId, profileId },
-        });
-        if (!collection) {
-          throw new NotFoundException(`Collection with ID '${dto.collectionId}' not found`);
-        }
-        transaction.collectionId = dto.collectionId;
-      } else {
-        transaction.collectionId = null;
-      }
+    if (dto.collectionId !== undefined && dto.collectionId !== transaction.collectionId) {
+      if (dto.collectionId) await this.refs.openCollection(profileId, dto.collectionId);
+      transaction.collectionId = dto.collectionId || null;
     }
 
-    if (dto.placeId !== undefined) {
-      if (dto.placeId) {
-        const place = await this.placeRepository.findOne({
-          where: { id: dto.placeId, profileId },
-        });
-        if (!place) {
-          throw new NotFoundException(`Place with ID '${dto.placeId}' not found`);
-        }
-        transaction.placeId = dto.placeId;
-      } else {
-        transaction.placeId = null;
-      }
+    if (dto.placeId !== undefined && dto.placeId !== transaction.placeId) {
+      if (dto.placeId) await this.refs.place(profileId, dto.placeId);
+      transaction.placeId = dto.placeId || null;
     }
 
     if (dto.personIds !== undefined) {
@@ -104,38 +59,17 @@ export class TransactionMetadataService {
           `People cannot be changed on a '${transaction.type}' transaction.`,
         );
       }
-      if (dto.personIds.length > 0) {
-        const people = await this.personRepository.find({
-          where: { id: In(dto.personIds), profileId },
-        });
-        if (people.length !== dto.personIds.length) {
-          throw new NotFoundException(
-            'One or more Person IDs were not found or do not belong to active profile space',
-          );
-        }
-        transaction.people = people;
-      } else {
-        transaction.people = [];
-      }
+      transaction.people = await this.refs.people(profileId, dto.personIds);
     }
 
     if (dto.tagSlugs !== undefined) {
-      if (dto.tagSlugs.length > 0) {
-        const tags = await this.tagRepository.find({
-          where: [
-            { slug: In(dto.tagSlugs), profileId },
-            { slug: In(dto.tagSlugs), profileId: IsNull() },
-          ],
-        });
-        if (tags.length !== dto.tagSlugs.length) {
-          throw new NotFoundException('One or more Tag slugs were not found');
-        }
-        transaction.tags = tags;
-      } else {
-        transaction.tags = [];
-      }
+      transaction.tags = await this.refs.tags(profileId, dto.tagSlugs);
     }
 
+    // The relations loaded by findOne would override the FK columns on save; let the columns decide.
+    transaction.category = undefined;
+    transaction.collection = undefined;
+    transaction.place = undefined;
     await this.transactionRepository.save(transaction);
     return this.transactionQueryService.findOne(profileId, id);
   }

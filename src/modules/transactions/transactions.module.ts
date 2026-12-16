@@ -20,6 +20,7 @@ import { TransactionCorrectionsController } from './controllers/transaction-corr
 import { TransactionsController } from './controllers/transactions.controller';
 import { TransactionMetadataService } from './services/transaction-metadata.service';
 import { TransactionQueryService } from './services/transaction-query.service';
+import { TransactionRefsService } from './services/transaction-refs.service';
 import { TransactionReversalService } from './services/transaction-reversal.service';
 import { TransactionsService } from './services/transactions.service';
 
@@ -48,12 +49,14 @@ import { TransactionsService } from './services/transactions.service';
   ],
   providers: [
     TransactionQueryService,
+    TransactionRefsService,
     TransactionsService,
     TransactionReversalService,
     TransactionMetadataService,
   ],
   exports: [
     TransactionQueryService,
+    TransactionRefsService,
     TransactionsService,
     TransactionReversalService,
     TransactionMetadataService,

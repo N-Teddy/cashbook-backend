@@ -1,18 +1,11 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, IsNull, Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { DEFAULT_SYNC_STATUS } from '../../../common/constants/sync-status.constants';
-import { CollectionStatus } from '../../../common/enums/collection-status.enum';
 import {
   AccountEntity,
   AttachmentEntity,
-  CategoryEntity,
-  CollectionEntity,
-  FundEntity,
-  PersonEntity,
-  PlaceEntity,
   ProfileEntity,
-  TagEntity,
   TransactionEntity,
   TransactionSplitSourceEntity,
 } from '../../../database/entities';
@@ -21,6 +14,7 @@ import { CurrencyService } from '../../reference/services/currency.service';
 import { CreateTransactionDto } from '../dto';
 import { GENERIC_TRANSACTION_TYPES, OUTFLOW_TYPES } from '../transaction-types.constants';
 import { TransactionQueryService } from './transaction-query.service';
+import { TransactionRefsService } from './transaction-refs.service';
 
 /** Posts new income, expense and gift transactions (also used by template execution). */
 @Injectable()
@@ -32,18 +26,7 @@ export class TransactionsService {
     private readonly accountRepository: Repository<AccountEntity>,
     @InjectRepository(ProfileEntity)
     private readonly profileRepository: Repository<ProfileEntity>,
-    @InjectRepository(FundEntity)
-    private readonly fundRepository: Repository<FundEntity>,
-    @InjectRepository(CollectionEntity)
-    private readonly collectionRepository: Repository<CollectionEntity>,
-    @InjectRepository(PlaceEntity)
-    private readonly placeRepository: Repository<PlaceEntity>,
-    @InjectRepository(PersonEntity)
-    private readonly personRepository: Repository<PersonEntity>,
-    @InjectRepository(CategoryEntity)
-    private readonly categoryRepository: Repository<CategoryEntity>,
-    @InjectRepository(TagEntity)
-    private readonly tagRepository: Repository<TagEntity>,
+    private readonly refs: TransactionRefsService,
     private readonly balanceGuard: BalanceGuardService,
     private readonly currencyService: CurrencyService,
     private readonly transactionQueryService: TransactionQueryService,
@@ -101,89 +84,13 @@ export class TransactionsService {
       );
     }
 
-    // 3. Optional Entity Checks
-    let fund: FundEntity | null = null;
-    if (dto.fundId) {
-      fund = await this.fundRepository.findOne({
-        where: { id: dto.fundId, profileId },
-      });
-      if (!fund) {
-        throw new NotFoundException(`Fund with ID '${dto.fundId}' not found`);
-      }
-      if (fund.archivedAt) {
-        throw new BadRequestException(`Fund '${fund.name}' is archived.`);
-      }
-    }
-
-    let collection: CollectionEntity | null = null;
-    if (dto.collectionId) {
-      collection = await this.collectionRepository.findOne({
-        where: { id: dto.collectionId, profileId },
-      });
-      if (!collection) {
-        throw new NotFoundException(`Collection with ID '${dto.collectionId}' not found`);
-      }
-      if (collection.archivedAt) {
-        throw new BadRequestException(`Collection '${collection.name}' is archived.`);
-      }
-      if (collection.status !== CollectionStatus.ACTIVE) {
-        throw new BadRequestException(`Collection '${collection.name}' is ${collection.status}.`);
-      }
-    }
-
-    let place: PlaceEntity | null = null;
-    if (dto.placeId) {
-      place = await this.placeRepository.findOne({
-        where: { id: dto.placeId, profileId },
-      });
-      if (!place) {
-        throw new NotFoundException(`Place with ID '${dto.placeId}' not found`);
-      }
-      if (place.archivedAt) {
-        throw new BadRequestException(`Place '${place.name}' is archived.`);
-      }
-    }
-
-    let category: CategoryEntity | null = null;
-    if (dto.categorySlug) {
-      category = await this.categoryRepository.findOne({
-        where: [
-          { slug: dto.categorySlug, profileId },
-          { slug: dto.categorySlug, profileId: IsNull() },
-        ],
-      });
-      if (!category) {
-        throw new NotFoundException(`Category with slug '${dto.categorySlug}' not found`);
-      }
-      if (category.archivedAt) {
-        throw new BadRequestException(`Category '${category.name}' is archived.`);
-      }
-    }
-
-    let people: PersonEntity[] = [];
-    if (dto.personIds && dto.personIds.length > 0) {
-      people = await this.personRepository.find({
-        where: { id: In(dto.personIds), profileId },
-      });
-      if (people.length !== dto.personIds.length) {
-        throw new NotFoundException(
-          'One or more Person IDs were not found or do not belong to active profile space',
-        );
-      }
-    }
-
-    let tags: TagEntity[] = [];
-    if (dto.tagSlugs && dto.tagSlugs.length > 0) {
-      tags = await this.tagRepository.find({
-        where: [
-          { slug: In(dto.tagSlugs), profileId },
-          { slug: In(dto.tagSlugs), profileId: IsNull() },
-        ],
-      });
-      if (tags.length !== dto.tagSlugs.length) {
-        throw new NotFoundException('One or more Tag slugs were not found');
-      }
-    }
+    // 3. Optional references: owned, not archived, collection still open
+    if (dto.fundId) await this.refs.fund(profileId, dto.fundId);
+    if (dto.collectionId) await this.refs.openCollection(profileId, dto.collectionId);
+    if (dto.placeId) await this.refs.place(profileId, dto.placeId);
+    if (dto.categorySlug) await this.refs.category(profileId, dto.categorySlug);
+    const people = await this.refs.people(profileId, dto.personIds ?? []);
+    const tags = await this.refs.tags(profileId, dto.tagSlugs ?? []);
 
     // 4. Split Sources Validation
     const splitSources = dto.splitSources ?? [];

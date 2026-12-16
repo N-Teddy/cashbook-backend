@@ -8,6 +8,7 @@ import {
   TransactionEntity,
 } from '../../database/entities';
 import { LedgerModule } from '../ledger/ledger.module';
+import { TransactionsModule } from '../transactions/transactions.module';
 import { FundMovementsController } from './controllers/fund-movements.controller';
 import { FundStatementsController } from './controllers/fund-statements.controller';
 import { FundsController } from './controllers/funds.controller';
@@ -26,6 +27,7 @@ import { FundsTransactionsService } from './services/funds-transactions.service'
       CategoryEntity,
     ]),
     LedgerModule,
+    TransactionsModule,
   ],
   controllers: [FundsController, FundMovementsController, FundStatementsController],
   providers: [

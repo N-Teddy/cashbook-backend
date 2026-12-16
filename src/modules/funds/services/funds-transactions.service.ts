@@ -5,7 +5,6 @@ import { DEFAULT_SYNC_STATUS } from '../../../common/constants/sync-status.const
 import { TransactionType } from '../../../common/enums/transaction-type.enum';
 import {
   AccountEntity,
-  CategoryEntity,
   FundEntity,
   PersonEntity,
   TransactionEntity,
@@ -14,6 +13,7 @@ import { saveLinkedPair } from '../../ledger/linked-pair.util';
 import { BalanceGuardService } from '../../ledger/services/balance-guard.service';
 import { LedgerService } from '../../ledger/services/ledger.service';
 import { CurrencyService } from '../../reference/services/currency.service';
+import { TransactionRefsService } from '../../transactions/services/transaction-refs.service';
 import { DepositFundDto, TransferFundBalanceDto, WithdrawFundDto } from '../dto';
 
 @Injectable()
@@ -25,14 +25,13 @@ export class FundsTransactionsService {
     private readonly accountRepository: Repository<AccountEntity>,
     @InjectRepository(TransactionEntity)
     private readonly transactionRepository: Repository<TransactionEntity>,
-    @InjectRepository(CategoryEntity)
-    private readonly categoryRepository: Repository<CategoryEntity>,
     @InjectRepository(PersonEntity)
     private readonly personRepository: Repository<PersonEntity>,
     private readonly ledgerService: LedgerService,
     private readonly dataSource: DataSource,
     private readonly currencyService: CurrencyService,
     private readonly balanceGuard: BalanceGuardService,
+    private readonly refs: TransactionRefsService,
   ) {}
 
   /**
@@ -190,19 +189,9 @@ export class FundsTransactionsService {
       person = foundPerson;
     }
 
-    let category: CategoryEntity | undefined;
-    if (dto.categorySlug) {
-      const foundCategory = await this.categoryRepository.findOne({
-        where: [
-          { slug: dto.categorySlug, profileId },
-          { slug: dto.categorySlug, profileId: IsNull() },
-        ],
-      });
-      if (!foundCategory) {
-        throw new NotFoundException(`Category with slug '${dto.categorySlug}' not found`);
-      }
-      category = foundCategory;
-    }
+    const category = dto.categorySlug
+      ? await this.refs.category(profileId, dto.categorySlug)
+      : undefined;
 
     this.currencyService.assertValidAmount(dto.amount, account.currency);
     const validAmount = this.currencyService.round(dto.amount, account.currency);
@@ -272,19 +261,9 @@ export class FundsTransactionsService {
         person = foundPerson;
       }
 
-      let category: CategoryEntity | undefined;
-      if (dto.categorySlug) {
-        const foundCategory = await manager.findOne(CategoryEntity, {
-          where: [
-            { slug: dto.categorySlug, profileId },
-            { slug: dto.categorySlug, profileId: IsNull() },
-          ],
-        });
-        if (!foundCategory) {
-          throw new NotFoundException(`Category with slug '${dto.categorySlug}' not found`);
-        }
-        category = foundCategory;
-      }
+      const category = dto.categorySlug
+        ? await this.refs.category(profileId, dto.categorySlug, manager)
+        : undefined;
 
       const transaction = manager.create(TransactionEntity, {
         profileId,
