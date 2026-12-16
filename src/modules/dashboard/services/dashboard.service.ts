@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
 import { TransactionType } from '../../../common/enums/transaction-type.enum';
 import { AccountEntity, FundEntity, TransactionEntity } from '../../../database/entities';
+import { cashFlowScope } from '../../ledger/cash-flow-scope';
 import { LedgerService } from '../../ledger/services/ledger.service';
 
 @Injectable()
@@ -67,10 +68,7 @@ export class DashboardService {
     const monthlyTransactions = await this.transactionRepository
       .createQueryBuilder('t')
       .where('t.profile_id = :profileId', { profileId })
-      .andWhere('t.archived_at IS NULL')
-      .andWhere('t.is_reversed = false')
-      .andWhere('t.reverses_transaction_id IS NULL')
-      .andWhere('t.linked_transaction_id IS NULL') // transfer legs are not income/expense
+      .andWhere(cashFlowScope('t'))
       .andWhere('t.date >= :startOfMonth AND t.date < :startOfNextMonth', {
         startOfMonth,
         startOfNextMonth,
