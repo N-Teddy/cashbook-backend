@@ -12,6 +12,7 @@ import {
 } from '../../../database/entities';
 import { UploadService } from '../../upload/services/upload.service';
 import { UpdateTransactionMetadataDto } from '../dto';
+import { GENERIC_TRANSACTION_TYPES } from '../transaction-types.constants';
 import { TransactionQueryService } from './transaction-query.service';
 
 /** Non-financial edits: metadata, archiving and attachments. */
@@ -97,6 +98,12 @@ export class TransactionMetadataService {
     }
 
     if (dto.personIds !== undefined) {
+      // On debt, repayment and write-off rows the linked people *are* the debt; only informational links are editable.
+      if (!GENERIC_TRANSACTION_TYPES.includes(transaction.type)) {
+        throw new BadRequestException(
+          `People cannot be changed on a '${transaction.type}' transaction.`,
+        );
+      }
       if (dto.personIds.length > 0) {
         const people = await this.personRepository.find({
           where: { id: In(dto.personIds), profileId },
