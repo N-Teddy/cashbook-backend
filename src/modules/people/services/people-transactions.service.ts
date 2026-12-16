@@ -9,6 +9,7 @@ import {
   ProfileEntity,
   TransactionEntity,
 } from '../../../database/entities';
+import { BalanceGuardService } from '../../ledger/services/balance-guard.service';
 import { LedgerService } from '../../ledger/services/ledger.service';
 import { CurrencyService } from '../../reference/services/currency.service';
 import { QueryTransactionsDto } from '../../transactions/dto';
@@ -34,6 +35,7 @@ export class PeopleTransactionsService {
     private readonly profileRepository: Repository<ProfileEntity>,
     private readonly ledgerService: LedgerService,
     private readonly currencyService: CurrencyService,
+    private readonly balanceGuard: BalanceGuardService,
   ) {}
 
   /**
@@ -50,48 +52,16 @@ export class PeopleTransactionsService {
   }
 
   /**
-   * Helper to validate account ownership and retrieve entity
-   */
-  private async findAccountOrThrow(profileId: string, accountId: string): Promise<AccountEntity> {
-    const account = await this.accountRepository.findOne({
-      where: { id: accountId, profileId },
-    });
-    if (!account) {
-      throw new NotFoundException(`Account with ID '${accountId}' not found`);
-    }
-    return account;
-  }
-
-  /**
    * Record money lent to a contact (Cash Outflow, Net Debt Increases)
    */
   async lend(profileId: string, personId: string, dto: LendMoneyDto): Promise<TransactionEntity> {
     const person = await this.findPersonOrThrow(profileId, personId);
-    await this.findAccountOrThrow(profileId, dto.accountId);
 
     return this.transactionRepository.manager.transaction(async (manager) => {
-      const account = await manager.findOne(AccountEntity, {
-        where: { id: dto.accountId, profileId },
-        lock: { mode: 'pessimistic_write' },
-      });
-
-      if (!account) {
-        throw new NotFoundException(`Account with ID '${dto.accountId}' not found`);
-      }
-
+      const account = await this.balanceGuard.lockActiveAccount(manager, profileId, dto.accountId);
       this.currencyService.assertValidAmount(dto.amount, account.currency);
       dto.amount = this.currencyService.round(dto.amount, account.currency);
-
-      const accountBalance = await this.ledgerService.getAccountBalance(
-        profileId,
-        dto.accountId,
-        manager,
-      );
-      if (accountBalance < dto.amount) {
-        throw new BadRequestException(
-          `Insufficient balance in account '${account.name}'. Current: ${accountBalance}, Required: ${dto.amount}`,
-        );
-      }
+      await this.balanceGuard.assertSpendable(manager, profileId, account, dto.amount);
 
       const transaction = manager.create(TransactionEntity, {
         profileId,
@@ -117,23 +87,26 @@ export class PeopleTransactionsService {
     dto: BorrowMoneyDto,
   ): Promise<TransactionEntity> {
     const person = await this.findPersonOrThrow(profileId, personId);
-    const account = await this.findAccountOrThrow(profileId, dto.accountId);
 
-    this.currencyService.assertValidAmount(dto.amount, account.currency);
-    dto.amount = this.currencyService.round(dto.amount, account.currency);
+    return this.transactionRepository.manager.transaction(async (manager) => {
+      // An inflow needs no balance check, but must not land in an archived account.
+      const account = await this.balanceGuard.lockActiveAccount(manager, profileId, dto.accountId);
+      this.currencyService.assertValidAmount(dto.amount, account.currency);
+      dto.amount = this.currencyService.round(dto.amount, account.currency);
 
-    const transaction = this.transactionRepository.create({
-      profileId,
-      type: TransactionType.DEBT,
-      amount: -Math.abs(dto.amount),
-      currency: account.currency,
-      date: dto.date ? new Date(dto.date) : new Date(),
-      description: dto.notes || `Borrowed money from ${person.name}`,
-      accountId: dto.accountId,
-      people: [person],
+      const transaction = manager.create(TransactionEntity, {
+        profileId,
+        type: TransactionType.DEBT,
+        amount: -Math.abs(dto.amount),
+        currency: account.currency,
+        date: dto.date ? new Date(dto.date) : new Date(),
+        description: dto.notes || `Borrowed money from ${person.name}`,
+        accountId: dto.accountId,
+        people: [person],
+      });
+
+      return manager.save(TransactionEntity, transaction);
     });
-
-    return this.transactionRepository.save(transaction);
   }
 
   /**
@@ -145,17 +118,9 @@ export class PeopleTransactionsService {
     dto: RecordRepaymentDto,
   ): Promise<TransactionEntity> {
     const person = await this.findPersonOrThrow(profileId, personId);
-    await this.findAccountOrThrow(profileId, dto.accountId);
 
     return this.transactionRepository.manager.transaction(async (manager) => {
-      const account = await manager.findOne(AccountEntity, {
-        where: { id: dto.accountId, profileId },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!account) {
-        throw new NotFoundException(`Account with ID '${dto.accountId}' not found`);
-      }
-
+      const account = await this.balanceGuard.lockActiveAccount(manager, profileId, dto.accountId);
       this.currencyService.assertValidAmount(dto.amount, account.currency);
       dto.amount = this.currencyService.round(dto.amount, account.currency);
 
@@ -187,16 +152,7 @@ export class PeopleTransactionsService {
         description = description || `Repayment received from ${person.name}`;
       } else {
         // User pays back money owed to contact (Account Outflow)
-        const accountBalance = await this.ledgerService.getAccountBalance(
-          profileId,
-          dto.accountId,
-          manager,
-        );
-        if (accountBalance < dto.amount) {
-          throw new BadRequestException(
-            `Insufficient balance in account '${account.name}'. Current: ${accountBalance}, Required: ${dto.amount}`,
-          );
-        }
+        await this.balanceGuard.assertSpendable(manager, profileId, account, dto.amount);
         amount = -Math.abs(amount);
         description = description || `Repayment paid to ${person.name}`;
       }
@@ -245,17 +201,9 @@ export class PeopleTransactionsService {
    */
   async gift(profileId: string, personId: string, dto: RecordGiftDto): Promise<TransactionEntity> {
     const person = await this.findPersonOrThrow(profileId, personId);
-    await this.findAccountOrThrow(profileId, dto.accountId);
 
     return this.transactionRepository.manager.transaction(async (manager) => {
-      const account = await manager.findOne(AccountEntity, {
-        where: { id: dto.accountId, profileId },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!account) {
-        throw new NotFoundException(`Account with ID '${dto.accountId}' not found`);
-      }
-
+      const account = await this.balanceGuard.lockActiveAccount(manager, profileId, dto.accountId);
       this.currencyService.assertValidAmount(dto.amount, account.currency);
       dto.amount = this.currencyService.round(dto.amount, account.currency);
 
@@ -264,16 +212,7 @@ export class PeopleTransactionsService {
 
       if (dto.direction === GiftDirection.GIVEN) {
         // User gave gift to contact (Account Outflow)
-        const accountBalance = await this.ledgerService.getAccountBalance(
-          profileId,
-          dto.accountId,
-          manager,
-        );
-        if (accountBalance < dto.amount) {
-          throw new BadRequestException(
-            `Insufficient balance in account '${account.name}'. Current: ${accountBalance}, Required: ${dto.amount}`,
-          );
-        }
+        await this.balanceGuard.assertSpendable(manager, profileId, account, dto.amount);
         amount = Math.abs(dto.amount);
         description = description || `Gift given to ${person.name}`;
       } else {

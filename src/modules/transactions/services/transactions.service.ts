@@ -16,7 +16,7 @@ import {
   TransactionEntity,
   TransactionSplitSourceEntity,
 } from '../../../database/entities';
-import { LedgerService } from '../../ledger/services/ledger.service';
+import { BalanceGuardService } from '../../ledger/services/balance-guard.service';
 import { CurrencyService } from '../../reference/services/currency.service';
 import { CreateTransactionDto } from '../dto';
 import { GENERIC_TRANSACTION_TYPES, OUTFLOW_TYPES } from '../transaction-types.constants';
@@ -44,7 +44,7 @@ export class TransactionsService {
     private readonly categoryRepository: Repository<CategoryEntity>,
     @InjectRepository(TagEntity)
     private readonly tagRepository: Repository<TagEntity>,
-    private readonly ledgerService: LedgerService,
+    private readonly balanceGuard: BalanceGuardService,
     private readonly currencyService: CurrencyService,
     private readonly transactionQueryService: TransactionQueryService,
   ) {}
@@ -188,7 +188,6 @@ export class TransactionsService {
     // 4. Split Sources Validation
     const splitSources = dto.splitSources ?? [];
     const isSplit = splitSources.length > 0;
-    const splitAccountsMap = new Map<string, AccountEntity>();
     const isOutflow = OUTFLOW_TYPES.includes(dto.type);
 
     if (isSplit && !isOutflow) {
@@ -239,7 +238,6 @@ export class TransactionsService {
             `Funding account '${acc.name}' is archived and cannot process transactions.`,
           );
         }
-        splitAccountsMap.set(acc.id, acc);
       }
     }
 
@@ -247,45 +245,17 @@ export class TransactionsService {
     return this.transactionRepository.manager.transaction(async (manager) => {
       // Lock accounts involved in the transaction for pessimistic write
       if (isOutflow) {
-        if (isSplit) {
-          for (const splitSource of splitSources) {
-            const acc = splitAccountsMap.get(splitSource.accountId);
-            if (acc) {
-              // Lock the account row
-              await manager.findOne(AccountEntity, {
-                where: { id: acc.id, profileId },
-                lock: { mode: 'pessimistic_write' },
-              });
-
-              const currentBalance = await this.ledgerService.getAccountBalance(
-                profileId,
-                acc.id,
-                manager,
-              );
-              if (currentBalance < splitSource.amount) {
-                throw new BadRequestException(
-                  `Insufficient funds in account '${acc.name}'. Available balance: ${currentBalance}, required: ${splitSource.amount}`,
-                );
-              }
-            }
-          }
-        } else {
-          // Lock primary account row
-          await manager.findOne(AccountEntity, {
-            where: { id: primaryAccount.id, profileId },
-            lock: { mode: 'pessimistic_write' },
-          });
-
-          const currentBalance = await this.ledgerService.getAccountBalance(
-            profileId,
-            primaryAccount.id,
+        // Sorted lock order, like transfers, so two split payments can't deadlock each other.
+        const charges = isSplit
+          ? [...splitSources].sort((a, b) => a.accountId.localeCompare(b.accountId))
+          : [{ accountId: primaryAccount.id, amount: dto.amount }];
+        for (const charge of charges) {
+          const acc = await this.balanceGuard.lockActiveAccount(
             manager,
+            profileId,
+            charge.accountId,
           );
-          if (currentBalance < dto.amount) {
-            throw new BadRequestException(
-              `Insufficient funds in account '${primaryAccount.name}'. Available balance: ${currentBalance}, required: ${dto.amount}`,
-            );
-          }
+          await this.balanceGuard.assertSpendable(manager, profileId, acc, charge.amount);
         }
       }
       const transaction = manager.create(TransactionEntity, {

@@ -9,6 +9,7 @@ import {
   PersonEntity,
   TransactionEntity,
 } from '../../../database/entities';
+import { BalanceGuardService } from '../../ledger/services/balance-guard.service';
 import { LedgerService } from '../../ledger/services/ledger.service';
 import { CurrencyService } from '../../reference/services/currency.service';
 import { DepositFundDto, TransferFundBalanceDto, WithdrawFundDto } from '../dto';
@@ -29,6 +30,7 @@ export class FundsTransactionsService {
     private readonly ledgerService: LedgerService,
     private readonly dataSource: DataSource,
     private readonly currencyService: CurrencyService,
+    private readonly balanceGuard: BalanceGuardService,
   ) {}
 
   /**
@@ -111,16 +113,7 @@ export class FundsTransactionsService {
 
       // If inter-account transfer, check physical source account balance
       if (fromAccount.id !== toAccount.id) {
-        const sourceAccountBalance = await this.ledgerService.getAccountBalance(
-          profileId,
-          fromAccount.id,
-          manager,
-        );
-        if (sourceAccountBalance < dto.amount) {
-          throw new BadRequestException(
-            `Insufficient physical balance in source account '${fromAccount.name}' (${sourceAccountBalance} ${fromAccount.currency})`,
-          );
-        }
+        await this.balanceGuard.assertSpendable(manager, profileId, fromAccount, dto.amount);
 
         if (fromAccount.currency !== toAccount.currency) {
           throw new BadRequestException(
@@ -252,28 +245,12 @@ export class FundsTransactionsService {
         throw new NotFoundException(`Fund with ID '${fundId}' not found or is archived`);
       }
 
-      const account = await manager.findOne(AccountEntity, {
-        where: { id: dto.accountId, profileId, archivedAt: IsNull() },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!account) {
-        throw new NotFoundException(`Account with ID '${dto.accountId}' not found or is archived`);
-      }
-
+      const account = await this.balanceGuard.lockActiveAccount(manager, profileId, dto.accountId);
       this.currencyService.assertValidAmount(dto.amount, account.currency);
       dto.amount = this.currencyService.round(dto.amount, account.currency);
 
       // 1. Verify physical account balance inside transaction
-      const currentAccountBalance = await this.ledgerService.getAccountBalance(
-        profileId,
-        account.id,
-        manager,
-      );
-      if (currentAccountBalance < dto.amount) {
-        throw new BadRequestException(
-          `Insufficient account balance (${currentAccountBalance} ${account.currency}) in account '${account.name}'`,
-        );
-      }
+      await this.balanceGuard.assertSpendable(manager, profileId, account, dto.amount);
 
       // 2. Verify fund balance in this account inside transaction
       const fundBalanceInAccount = await this.ledgerService.getFundBalanceInAccount(

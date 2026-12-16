@@ -9,6 +9,7 @@ import {
   TransactionEntity,
   TransactionSplitSourceEntity,
 } from '../../database/entities';
+import { BalanceGuardService } from './services/balance-guard.service';
 import { LedgerService } from './services/ledger.service';
 
 @Module({
@@ -23,7 +24,7 @@ import { LedgerService } from './services/ledger.service';
       FundEntity,
     ]),
   ],
-  providers: [LedgerService],
-  exports: [LedgerService],
+  providers: [LedgerService, BalanceGuardService],
+  exports: [LedgerService, BalanceGuardService],
 })
 export class LedgerModule {}

@@ -7,6 +7,7 @@ import { TransactionType } from '../../../common/enums/transaction-type.enum';
 import { applyPagination } from '../../../common/utils/pagination.util';
 import { endDateExclusive } from '../../../common/utils/time.util';
 import { AccountEntity, TransactionEntity } from '../../../database/entities';
+import { BalanceGuardService } from '../../ledger/services/balance-guard.service';
 import { LedgerService } from '../../ledger/services/ledger.service';
 import { CurrencyService } from '../../reference/services/currency.service';
 import { QueryTransactionsDto } from '../../transactions/dto/query-transactions.dto';
@@ -21,6 +22,7 @@ export class AccountsTransactionsService {
     private readonly transactionRepository: Repository<TransactionEntity>,
     private readonly ledgerService: LedgerService,
     private readonly currencyService: CurrencyService,
+    private readonly balanceGuard: BalanceGuardService,
   ) {}
 
   /**
@@ -72,16 +74,7 @@ export class AccountsTransactionsService {
 
       this.currencyService.assertValidAmount(dto.amount, fromAccount.currency);
 
-      const currentFromBalance = await this.ledgerService.getAccountBalance(
-        profileId,
-        fromAccount.id,
-        manager,
-      );
-      if (currentFromBalance < dto.amount) {
-        throw new BadRequestException(
-          `Insufficient funds in account '${fromAccount.name}'. Available balance: ${currentFromBalance}, required: ${dto.amount}`,
-        );
-      }
+      await this.balanceGuard.assertSpendable(manager, profileId, fromAccount, dto.amount);
 
       const txDate = dto.date ? new Date(dto.date) : new Date();
 
