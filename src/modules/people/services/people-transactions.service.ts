@@ -262,7 +262,7 @@ export class PeopleTransactionsService {
       );
     }
 
-    const profile = await this.profileRepository.findOne({ where: { id: profileId } });
+    const profile = await this.profileRepository.findOneOrFail({ where: { id: profileId } });
     // Cash-neutral, but the row still needs an account: prefer the default, never an archived one.
     const defaultAccount = await this.accountRepository.findOne({
       where: { profileId, archivedAt: IsNull() },
@@ -272,7 +272,7 @@ export class PeopleTransactionsService {
       throw new NotFoundException(`No active account found for profile '${profileId}'`);
     }
 
-    const targetCurrency = profile?.currency || defaultAccount.currency || 'XAF';
+    const targetCurrency = profile.currency;
     this.currencyService.assertValidAmount(writeOffAmount, targetCurrency);
     writeOffAmount = this.currencyService.round(writeOffAmount, targetCurrency);
 

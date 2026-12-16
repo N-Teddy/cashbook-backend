@@ -310,7 +310,7 @@ export class FundsService {
       );
     }
 
-    const currentBalance = await this.ledgerService.getFundBalance(profileId, id);
+    const currentBalance = fund.currentBalance ?? 0;
     if (Math.abs(currentBalance) > 0.001) {
       throw new BadRequestException(
         `Cannot archive logical fund with non-zero balance (${currentBalance.toFixed(2)}). Reallocate or expense remaining balance to zero before proceeding.`,
@@ -350,7 +350,7 @@ export class FundsService {
       );
     }
 
-    const currentBalance = await this.ledgerService.getFundBalance(profileId, id);
+    const currentBalance = fund.currentBalance ?? 0;
     if (Math.abs(currentBalance) > 0.001) {
       throw new BadRequestException(
         `Cannot delete logical fund with non-zero balance (${currentBalance.toFixed(2)}). Reallocate or expense remaining balance to zero before proceeding.`,

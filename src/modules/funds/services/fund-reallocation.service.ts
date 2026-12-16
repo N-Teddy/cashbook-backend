@@ -23,10 +23,6 @@ export class FundReallocationService {
    * Purpose Transfer: Reallocates balance between two logical funds within the active profile.
    * This is a logical reallocation and does not alter physical bank account balances.
    */
-  /**
-   * Purpose Transfer: Reallocates balance between two logical funds within the active profile.
-   * This is a logical reallocation and does not alter physical bank account balances.
-   */
   async transfer(
     profileId: string,
     sourceFundId: string,

@@ -88,7 +88,7 @@ export class TemplatesService {
     return qb.getMany();
   }
 
-  async findOne(id: string, profileId: string): Promise<TemplateEntity> {
+  async findOne(profileId: string, id: string): Promise<TemplateEntity> {
     const template = await this.templatesRepository.findOne({
       where: { id, profileId },
       relations: {
@@ -107,8 +107,8 @@ export class TemplatesService {
     return template;
   }
 
-  async update(id: string, profileId: string, dto: UpdateTemplateDto): Promise<TemplateEntity> {
-    const template = await this.findOne(id, profileId);
+  async update(profileId: string, id: string, dto: UpdateTemplateDto): Promise<TemplateEntity> {
+    const template = await this.findOne(profileId, id);
 
     if (template.archivedAt) {
       throw new BadRequestException('Cannot update an archived template');
@@ -120,14 +120,14 @@ export class TemplatesService {
     return this.templatesRepository.save(template);
   }
 
-  async archive(id: string, profileId: string): Promise<TemplateEntity> {
-    const template = await this.findOne(id, profileId);
+  async archive(profileId: string, id: string): Promise<TemplateEntity> {
+    const template = await this.findOne(profileId, id);
     template.archivedAt = new Date();
     return this.templatesRepository.save(template);
   }
 
-  async execute(id: string, profileId: string, dto: ExecuteTemplateDto) {
-    const template = await this.findOne(id, profileId);
+  async execute(profileId: string, id: string, dto: ExecuteTemplateDto) {
+    const template = await this.findOne(profileId, id);
 
     if (template.archivedAt) {
       throw new BadRequestException('Cannot execute an archived template');
@@ -155,7 +155,7 @@ export class TemplatesService {
     const transactionDto = {
       type: template.type,
       amount,
-      currency: template.currency || profile.currency || 'USD',
+      currency: template.currency || profile.currency,
       date: dto.date || new Date().toISOString(),
       description:
         dto.description ?? template.description ?? `Executed from template: ${template.name}`,

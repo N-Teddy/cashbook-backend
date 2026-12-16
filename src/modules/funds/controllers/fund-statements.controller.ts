@@ -2,6 +2,7 @@ import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 import { ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { ActiveProfile } from '../../../common/decorators/active-profile.decorator';
 import { ProfileScoped } from '../../../common/decorators/profile-scoped.decorator';
+import { FundStatementQueryDto } from '../dto/fund-statement-query.dto';
 import { FundStatementService } from '../services/fund-statement.service';
 import { FundsService } from '../services/funds.service';
 
@@ -19,13 +20,9 @@ export class FundStatementsController {
   async getStatement(
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
-    @Query('page') page?: number,
-    @Query('limit') limit?: number,
+    @Query() query: FundStatementQueryDto,
   ) {
-    return this.fundStatementService.getFundStatement(profileId, id, {
-      page: page ? Number(page) : 1,
-      limit: limit ? Number(limit) : 20,
-    });
+    return this.fundStatementService.getFundStatement(profileId, id, query);
   }
 
   @Get(':id/breakdown')

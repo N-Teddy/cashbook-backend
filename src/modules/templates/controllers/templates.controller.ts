@@ -41,7 +41,7 @@ export class TemplatesController {
   @Get(':id')
   @ApiOperation({ summary: 'Get template details by ID' })
   findOne(@ActiveProfile() profileId: string, @Param('id', ParseUUIDPipe) id: string) {
-    return this.templatesService.findOne(id, profileId);
+    return this.templatesService.findOne(profileId, id);
   }
 
   @Patch(':id')
@@ -51,13 +51,13 @@ export class TemplatesController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateTemplateDto,
   ) {
-    return this.templatesService.update(id, profileId, dto);
+    return this.templatesService.update(profileId, id, dto);
   }
 
   @Delete(':id')
   @ApiOperation({ summary: 'Archive a template' })
   archive(@ActiveProfile() profileId: string, @Param('id', ParseUUIDPipe) id: string) {
-    return this.templatesService.archive(id, profileId);
+    return this.templatesService.archive(profileId, id);
   }
 
   @Post(':id/execute')
@@ -68,6 +68,6 @@ export class TemplatesController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ExecuteTemplateDto,
   ) {
-    return this.templatesService.execute(id, profileId, dto);
+    return this.templatesService.execute(profileId, id, dto);
   }
 }
