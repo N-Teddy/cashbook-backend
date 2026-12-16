@@ -1,4 +1,4 @@
-import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
+import { Column, Entity, Index, JoinColumn, ManyToOne, type Relation } from 'typeorm';
 import { BaseEntity } from './base.entity';
 import { TransactionEntity } from './transaction.entity';
 
@@ -14,7 +14,7 @@ export class AttachmentEntity extends BaseEntity {
     { onDelete: 'CASCADE' },
   )
   @JoinColumn({ name: 'transaction_id' })
-  transaction: TransactionEntity;
+  transaction: Relation<TransactionEntity>;
 
   @Column({ name: 'file_url', type: 'varchar', length: 500 })
   fileUrl: string;

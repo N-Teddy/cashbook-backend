@@ -2,14 +2,13 @@ import * as dns from 'node:dns';
 
 dns.setDefaultResultOrder('ipv4first');
 
-import { ValidationPipe } from '@nestjs/common';
+import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { SwaggerModule } from '@nestjs/swagger';
 import { apiReference } from '@scalar/nestjs-api-reference';
 import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
-import { Logger } from 'nestjs-pino';
 
 import { AppModule } from './app.module';
 import { AppConfigService } from './common/config/config.service';
@@ -17,14 +16,10 @@ import { GlobalExceptionFilter } from './common/filters/global-exception.filter'
 import { ResponseInterceptor } from './common/interceptors/response.interceptor';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  const app = await NestFactory.create(AppModule);
 
   // Cookie Parser Middleware
   app.use(cookieParser());
-
-  // Use Pino Logger for Loki Alloy integration
-
-  app.useLogger(app.get(Logger));
 
   // Global Exception Filter
   app.useGlobalFilters(new GlobalExceptionFilter());
@@ -97,7 +92,7 @@ async function bootstrap() {
   const port = configService.port;
   await app.listen(port);
 
-  const logger = app.get(Logger);
+  const logger = new Logger('Bootstrap');
   logger.log(
     `Cashbook Backend operational at: http://localhost:${port}/${configService.globalPrefix}`,
   );

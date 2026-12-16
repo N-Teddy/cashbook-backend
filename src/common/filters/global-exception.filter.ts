@@ -126,41 +126,12 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       response.setHeader('Retry-After', String(retryAfter ?? 60));
     }
 
-    const reqId =
-      (request.headers['x-request-id'] as string) ||
-      (request.headers['x-correlation-id'] as string) ||
-      'N/A';
-
-    this.logger.error({
-      msg: `[${request.method}] ${request.url} - ${errorDef.defaultMessage}`,
-      reqId,
-      code: errorDef.code,
-      status,
-      body: this.sanitizeBody(request.body),
-      stack: exception instanceof Error ? exception.stack : undefined,
-    });
+    this.logger.error(
+      `${request.method} ${request.path} ${status} - ${errorDef.defaultMessage}`,
+      exception instanceof Error ? exception.stack : undefined,
+    );
 
     response.status(status).json(payload);
-  }
-
-  private sanitizeBody(body: unknown): unknown {
-    if (!body || typeof body !== 'object') return body;
-    const sanitized = { ...(body as Record<string, unknown>) };
-    const sensitiveKeys = [
-      'password',
-      'currentPassword',
-      'newPassword',
-      'pin',
-      'oldPin',
-      'newPin',
-      'code',
-      'refreshToken',
-      'idToken',
-    ];
-    for (const key of sensitiveKeys) {
-      if (key in sanitized) sanitized[key] = '[REDACTED]';
-    }
-    return sanitized;
   }
 
   private isExceptionResponseBody(response: unknown): response is ExceptionResponseBody {

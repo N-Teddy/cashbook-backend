@@ -4,7 +4,6 @@ import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AppConfigModule } from './common/config/config.module';
 import { envValidationSchema } from './common/config/env.validation';
-import { AppLoggerModule } from './common/logger/logger.module';
 import { DatabaseModule } from './database/database.module';
 import { AccountsModule } from './modules/accounts/accounts.module';
 import { AuthModule } from './modules/auth/auth.module';
@@ -40,7 +39,6 @@ import { UploadModule } from './modules/upload/upload.module';
         limit: 100,
       },
     ]),
-    AppLoggerModule,
     DatabaseModule,
     HealthModule,
     AuthModule,

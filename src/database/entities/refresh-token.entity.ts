@@ -1,4 +1,4 @@
-import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
+import { Column, Entity, Index, JoinColumn, ManyToOne, type Relation } from 'typeorm';
 import { BaseEntity } from './base.entity';
 import { UserEntity } from './user.entity';
 
@@ -15,7 +15,7 @@ export class RefreshTokenEntity extends BaseEntity {
     { onDelete: 'CASCADE' },
   )
   @JoinColumn({ name: 'user_id' })
-  user: UserEntity;
+  user: Relation<UserEntity>;
 
   @Index()
   @Column({ name: 'token_hash', type: 'varchar' })

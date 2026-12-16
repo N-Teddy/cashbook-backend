@@ -1,4 +1,4 @@
-import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
+import { Column, Entity, Index, JoinColumn, ManyToOne, type Relation } from 'typeorm';
 import { SharedFundEntryType } from '../../common/enums/shared-fund-entry-type.enum';
 import { AccountEntity } from './account.entity';
 import { BaseEntity } from './base.entity';
@@ -18,7 +18,7 @@ export class SharedFundContributionEntity extends BaseEntity {
     { onDelete: 'CASCADE' },
   )
   @JoinColumn({ name: 'shared_fund_id' })
-  sharedFund: SharedFundEntity;
+  sharedFund: Relation<SharedFundEntity>;
 
   @Index()
   @Column({ name: 'person_id', type: 'uuid', nullable: true })

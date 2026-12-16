@@ -6,6 +6,7 @@ import {
   JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
+  type Relation,
   BaseEntity as TypeOrmBaseEntity,
 } from 'typeorm';
 import { AccountEntity } from './account.entity';
@@ -26,7 +27,7 @@ export class TransactionSplitSourceEntity extends TypeOrmBaseEntity {
     { onDelete: 'CASCADE' },
   )
   @JoinColumn({ name: 'transaction_id' })
-  transaction: TransactionEntity;
+  transaction: Relation<TransactionEntity>;
 
   @Index()
   @Column({ name: 'account_id', type: 'uuid' })
