@@ -34,7 +34,7 @@ export class TransactionEntity extends BaseEntity {
   @Column({ type: 'enum', enum: TransactionType })
   type: TransactionType;
 
-  @Column({ type: 'decimal', precision: 15, scale: 2 })
+  @Column({ type: 'decimal', precision: 15, scale: 3 })
   amount: number;
 
   @Column({ type: 'varchar', length: 10 })

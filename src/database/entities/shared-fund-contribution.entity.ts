@@ -59,7 +59,7 @@ export class SharedFundContributionEntity extends BaseEntity {
   @Column({ name: 'refunded_contribution_id', type: 'uuid', nullable: true })
   refundedContributionId?: string | null;
 
-  @Column({ type: 'decimal', precision: 15, scale: 2 })
+  @Column({ type: 'decimal', precision: 15, scale: 3 })
   amount: number;
 
   @Column({ type: 'varchar', length: 10 })

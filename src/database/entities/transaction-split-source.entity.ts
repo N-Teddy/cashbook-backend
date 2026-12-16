@@ -37,7 +37,7 @@ export class TransactionSplitSourceEntity extends TypeOrmBaseEntity {
   @JoinColumn({ name: 'account_id' })
   account: AccountEntity;
 
-  @Column({ type: 'decimal', precision: 15, scale: 2 })
+  @Column({ type: 'decimal', precision: 15, scale: 3 })
   amount: number;
 
   @CreateDateColumn({

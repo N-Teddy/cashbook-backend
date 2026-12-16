@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import Decimal from 'decimal.js';
 import { IsNull, Repository } from 'typeorm';
 import { AccountEntity, FundEntity } from '../../../database/entities';
 import { LedgerService } from '../../ledger/services/ledger.service';
@@ -57,9 +58,10 @@ export class FundReallocationService {
         order: { isDefault: 'DESC', createdAt: 'ASC' },
       });
 
-      let remaining = dto.amount;
+      // Decimal: float subtraction would leave 1e-17 crumbs and fail the final check.
+      let remaining = new Decimal(dto.amount);
       for (const acc of accounts) {
-        if (remaining <= 0) break;
+        if (remaining.lte(0)) break;
         const balanceInAcc = await this.ledgerService.getFundBalanceInAccount(
           profileId,
           sourceFund.id,
@@ -67,7 +69,7 @@ export class FundReallocationService {
           manager,
         );
         if (balanceInAcc > 0) {
-          const transferAmount = Math.min(balanceInAcc, remaining);
+          const transferAmount = Math.min(balanceInAcc, remaining.toNumber());
           await this.fundsTransactionsService.transferPurpose(
             profileId,
             {
@@ -81,11 +83,11 @@ export class FundReallocationService {
             },
             manager,
           );
-          remaining -= transferAmount;
+          remaining = remaining.minus(transferAmount);
         }
       }
 
-      if (remaining > 0.001) {
+      if (remaining.gt(0)) {
         throw new BadRequestException(
           `Unable to allocate purpose transfer across accounts. Remaining unallocated: ${remaining.toFixed(2)}`,
         );

@@ -96,7 +96,7 @@ export class PeopleService {
     const person = await this.findOne(profileId, id);
 
     const debtSummary = await this.ledgerService.getPersonDebtSummary(profileId, id);
-    if (Math.abs(debtSummary.netBalance) > 0.001) {
+    if (debtSummary.netBalance !== 0) {
       throw new BadRequestException(
         `Cannot archive person with active debt balance (${debtSummary.netBalance.toFixed(2)}). Settle or write off remaining debt before archiving.`,
       );
@@ -124,7 +124,7 @@ export class PeopleService {
     const person = await this.findOne(profileId, id);
 
     const debtSummary = await this.ledgerService.getPersonDebtSummary(profileId, id);
-    if (Math.abs(debtSummary.netBalance) > 0.001) {
+    if (debtSummary.netBalance !== 0) {
       throw new BadRequestException(
         `Cannot delete person with active debt balance (${debtSummary.netBalance.toFixed(2)}). Settle or write off remaining debt before deleting.`,
       );

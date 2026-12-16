@@ -235,7 +235,7 @@ export class AccountsService {
     }
 
     const currentBalance = await this.ledgerService.getAccountBalance(profileId, id);
-    if (Math.abs(currentBalance) > 0.001) {
+    if (currentBalance !== 0) {
       throw new BadRequestException(
         `Cannot archive account with non-zero balance (${currentBalance.toFixed(2)}). Transfer or adjust remaining funds to zero before proceeding.`,
       );
@@ -273,7 +273,7 @@ export class AccountsService {
     }
 
     const currentBalance = await this.ledgerService.getAccountBalance(profileId, id);
-    if (Math.abs(currentBalance) > 0.001) {
+    if (currentBalance !== 0) {
       throw new BadRequestException(
         `Cannot delete account with non-zero balance (${currentBalance.toFixed(2)}). Transfer or adjust remaining funds to zero before proceeding.`,
       );

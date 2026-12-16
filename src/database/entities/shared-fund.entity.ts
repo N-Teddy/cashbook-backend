@@ -38,7 +38,7 @@ export class SharedFundEntity extends BaseEntity {
   @Column({ type: 'text', nullable: true })
   description?: string | null;
 
-  @Column({ name: 'target_amount', type: 'decimal', precision: 15, scale: 2, nullable: true })
+  @Column({ name: 'target_amount', type: 'decimal', precision: 15, scale: 3, nullable: true })
   targetAmount?: number | null;
 
   @Column({ name: 'is_refundable', type: 'boolean', default: true })

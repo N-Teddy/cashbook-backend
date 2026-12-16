@@ -311,7 +311,7 @@ export class FundsService {
     }
 
     const currentBalance = fund.currentBalance ?? 0;
-    if (Math.abs(currentBalance) > 0.001) {
+    if (currentBalance !== 0) {
       throw new BadRequestException(
         `Cannot archive logical fund with non-zero balance (${currentBalance.toFixed(2)}). Reallocate or expense remaining balance to zero before proceeding.`,
       );
@@ -351,7 +351,7 @@ export class FundsService {
     }
 
     const currentBalance = fund.currentBalance ?? 0;
-    if (Math.abs(currentBalance) > 0.001) {
+    if (currentBalance !== 0) {
       throw new BadRequestException(
         `Cannot delete logical fund with non-zero balance (${currentBalance.toFixed(2)}). Reallocate or expense remaining balance to zero before proceeding.`,
       );

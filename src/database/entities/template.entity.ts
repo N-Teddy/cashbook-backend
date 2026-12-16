@@ -24,7 +24,7 @@ export class TemplateEntity extends BaseEntity {
   @Column({ type: 'enum', enum: TransactionType, default: TransactionType.EXPENSE })
   type: TransactionType;
 
-  @Column({ type: 'decimal', precision: 15, scale: 2, nullable: true })
+  @Column({ type: 'decimal', precision: 15, scale: 3, nullable: true })
   amount?: number | null;
 
   @Column({ type: 'varchar', length: 10, nullable: true })
