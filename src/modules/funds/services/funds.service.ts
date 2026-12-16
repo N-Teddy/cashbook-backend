@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, Repository } from 'typeorm';
+import { In, IsNull, Repository } from 'typeorm';
 import { DEFAULT_SYNC_STATUS } from '../../../common/constants/sync-status.constants';
 import { TransactionType } from '../../../common/enums/transaction-type.enum';
 import { AccountEntity, FundEntity, TransactionEntity } from '../../../database/entities';
@@ -269,37 +269,28 @@ export class FundsService {
     accountBreakdown: Array<{ accountId: string; accountName: string; allocatedAmount: number }>;
   }> {
     const fund = await this.findOne(profileId, id);
-    const accounts = await this.accountRepository.find({
-      where: { profileId, archivedAt: IsNull() },
-      order: { name: 'ASC' },
-    });
+    // One ledger query, the same one the fund statement uses, so the two endpoints always agree.
+    const byAccount = await this.ledgerService.getFundAccountBreakdown(profileId, fund.id);
+    const accounts = byAccount.size
+      ? await this.accountRepository.find({
+          where: { id: In([...byAccount.keys()]), profileId },
+          withDeleted: true,
+        })
+      : [];
+    const nameOf = new Map(accounts.map((a) => [a.id, a.name]));
 
-    const accountBreakdown: Array<{
-      accountId: string;
-      accountName: string;
-      allocatedAmount: number;
-    }> = [];
-    let totalAllocated = 0;
-
-    for (const acc of accounts) {
-      const allocatedAmount = await this.ledgerService.getFundBalanceInAccount(
-        profileId,
-        fund.id,
-        acc.id,
-      );
-      if (Math.abs(allocatedAmount) > 0.001) {
-        accountBreakdown.push({
-          accountId: acc.id,
-          accountName: acc.name,
-          allocatedAmount: Number(allocatedAmount.toFixed(2)),
-        });
-        totalAllocated += allocatedAmount;
-      }
-    }
+    const accountBreakdown = [...byAccount]
+      .filter(([, allocatedAmount]) => allocatedAmount !== 0)
+      .map(([accountId, allocatedAmount]) => ({
+        accountId,
+        accountName: nameOf.get(accountId) ?? 'Unknown Account',
+        allocatedAmount,
+      }))
+      .sort((a, b) => a.accountName.localeCompare(b.accountName));
 
     return {
       fundId: fund.id,
-      totalAllocated: Number(totalAllocated.toFixed(2)),
+      totalAllocated: fund.currentBalance ?? 0,
       accountBreakdown,
     };
   }
