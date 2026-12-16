@@ -4,10 +4,13 @@ import { IsNull, Repository } from 'typeorm';
 import { DEFAULT_SYNC_STATUS } from '../../../common/constants/sync-status.constants';
 import { TransactionType } from '../../../common/enums/transaction-type.enum';
 import { AccountEntity, FundEntity, TransactionEntity } from '../../../database/entities';
+import { saveLinkedPair } from '../../ledger/linked-pair.util';
 import { LedgerService } from '../../ledger/services/ledger.service';
+import { CurrencyService } from '../../reference/services/currency.service';
 import { CreateFundDto } from '../dto/create-fund.dto';
 import { QueryFundsDto } from '../dto/query-funds.dto';
 import { UpdateFundDto } from '../dto/update-fund.dto';
+import { FundsTransactionsService } from './funds-transactions.service';
 
 @Injectable()
 export class FundsService {
@@ -17,6 +20,8 @@ export class FundsService {
     @InjectRepository(AccountEntity)
     private readonly accountRepository: Repository<AccountEntity>,
     private readonly ledgerService: LedgerService,
+    private readonly currencyService: CurrencyService,
+    private readonly fundsTransactionsService: FundsTransactionsService,
   ) {}
 
   /**
@@ -96,6 +101,7 @@ export class FundsService {
 
       const savedFund = await manager.save(fund);
 
+      let initialAmount = 0;
       // Handle optional initial funding
       if (dto.initialAmount !== undefined && dto.initialAmount > 0) {
         if (!dto.sourceAccountId) {
@@ -128,52 +134,22 @@ export class FundsService {
         }
         // No sourceFundId: the money comes from the account's unassigned cash, never from another fund.
 
+        this.currencyService.assertValidAmount(dto.initialAmount, sourceAccount.currency);
+        initialAmount = this.currencyService.round(dto.initialAmount, sourceAccount.currency);
+
         if (sourceFund) {
-          const fundBalanceInSourceAccount = await this.ledgerService.getFundBalanceInAccount(
+          // Intra-account purpose transfer: same locks, checks and linked legs as POST /funds/transfer.
+          await this.fundsTransactionsService.transferPurpose(
             profileId,
-            sourceFund.id,
-            sourceAccount.id,
+            {
+              fromFundId: sourceFund.id,
+              toFundId: savedFund.id,
+              fromAccountId: sourceAccount.id,
+              toAccountId: sourceAccount.id,
+              amount: initialAmount,
+              description: `Initial funding transfer from '${sourceFund.name}' to '${savedFund.name}'`,
+            },
             manager,
-          );
-
-          if (fundBalanceInSourceAccount < dto.initialAmount) {
-            throw new BadRequestException(
-              `Insufficient fund balance in source account. Fund '${sourceFund.name}' has ${fundBalanceInSourceAccount} ${sourceAccount.currency} in account '${sourceAccount.name}', but requested ${dto.initialAmount}`,
-            );
-          }
-
-          // Intra-account purpose transfer: outflow from source fund, inflow to saved fund (net 0 on account)
-          const outflow = manager.create(TransactionEntity, {
-            profileId,
-            accountId: sourceAccount.id,
-            fundId: sourceFund.id,
-            type: TransactionType.TRANSFER,
-            amount: dto.initialAmount,
-            currency: sourceAccount.currency,
-            date: new Date(),
-            description: `Initial funding transfer from '${sourceFund.name}' to '${savedFund.name}'`,
-            syncStatus: 'synced',
-          });
-          const savedOutflow = await manager.save(outflow);
-
-          const inflow = manager.create(TransactionEntity, {
-            profileId,
-            accountId: sourceAccount.id,
-            fundId: savedFund.id,
-            type: TransactionType.CONTRIBUTION,
-            amount: dto.initialAmount,
-            currency: sourceAccount.currency,
-            date: new Date(),
-            description: `Initial funding transfer from '${sourceFund.name}' to '${savedFund.name}'`,
-            syncStatus: 'synced',
-            linkedTransactionId: savedOutflow.id,
-          });
-          const savedInflow = await manager.save(inflow);
-          // Linked legs: reversing one reverses both, so the money cannot vanish.
-          await manager.update(
-            TransactionEntity,
-            { id: savedOutflow.id },
-            { linkedTransactionId: savedInflow.id },
           );
         } else {
           await manager.findOne(AccountEntity, {
@@ -186,50 +162,30 @@ export class FundsService {
             manager,
           );
 
-          if (unassigned < dto.initialAmount) {
+          if (unassigned < initialAmount) {
             throw new BadRequestException(
               `Not enough unassigned cash in account '${sourceAccount.name}' (${unassigned} ${sourceAccount.currency} not held by any fund). Pass sourceFundId to fund it from an existing fund.`,
             );
           }
 
-          // Net-zero physical transfer: move unassigned cash into this fund
-          // Outflow (TRANSFER without fund) + Inflow (CONTRIBUTION with fund) maintains exact account balance
-          const outflow = manager.create(TransactionEntity, {
+          // Net-zero on the account: TRANSFER without fund out, CONTRIBUTION into this fund in.
+          const leg = {
             profileId,
             accountId: sourceAccount.id,
-            fundId: null,
-            type: TransactionType.TRANSFER,
-            amount: dto.initialAmount,
+            amount: initialAmount,
             currency: sourceAccount.currency,
             date: new Date(),
             description: `Initial capital allocation for fund '${savedFund.name}'`,
-            syncStatus: 'synced',
-          });
-          const savedOutflow = await manager.save(outflow);
-
-          const inflow = manager.create(TransactionEntity, {
-            profileId,
-            accountId: sourceAccount.id,
-            fundId: savedFund.id,
-            type: TransactionType.CONTRIBUTION,
-            amount: dto.initialAmount,
-            currency: sourceAccount.currency,
-            date: new Date(),
-            description: `Initial capital allocation for fund '${savedFund.name}'`,
-            syncStatus: 'synced',
-            linkedTransactionId: savedOutflow.id,
-          });
-          const savedInflow = await manager.save(inflow);
-          // Linked legs: reversing one reverses both, so the money cannot vanish.
-          await manager.update(
-            TransactionEntity,
-            { id: savedOutflow.id },
-            { linkedTransactionId: savedInflow.id },
+          };
+          await saveLinkedPair(
+            manager,
+            { ...leg, fundId: null, type: TransactionType.TRANSFER },
+            { ...leg, fundId: savedFund.id, type: TransactionType.CONTRIBUTION },
           );
         }
       }
 
-      savedFund.currentBalance = dto.initialAmount ?? 0;
+      savedFund.currentBalance = initialAmount;
       return savedFund;
     });
   }

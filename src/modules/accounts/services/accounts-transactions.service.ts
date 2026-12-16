@@ -7,6 +7,7 @@ import { TransactionType } from '../../../common/enums/transaction-type.enum';
 import { applyPagination } from '../../../common/utils/pagination.util';
 import { endDateExclusive } from '../../../common/utils/time.util';
 import { AccountEntity, TransactionEntity } from '../../../database/entities';
+import { saveLinkedPair } from '../../ledger/linked-pair.util';
 import { BalanceGuardService } from '../../ledger/services/balance-guard.service';
 import { LedgerService } from '../../ledger/services/ledger.service';
 import { CurrencyService } from '../../reference/services/currency.service';
@@ -78,35 +79,29 @@ export class AccountsTransactionsService {
 
       const txDate = dto.date ? new Date(dto.date) : new Date();
 
-      const outboundTx = manager.create(TransactionEntity, {
-        profileId,
-        type: TransactionType.TRANSFER,
-        amount: dto.amount,
-        currency: fromAccount.currency,
-        date: txDate,
-        description: dto.description || `Transfer to ${toAccount.name}`,
-        accountId: fromAccount.id,
-        isReversed: false,
-        syncStatus: DEFAULT_SYNC_STATUS,
-      });
-
-      const inboundTx = manager.create(TransactionEntity, {
-        profileId,
-        type: TransactionType.INCOME,
-        amount: dto.amount,
-        currency: toAccount.currency,
-        date: txDate,
-        description: dto.description || `Transfer from ${fromAccount.name}`,
-        accountId: toAccount.id,
-        isReversed: false,
-        syncStatus: DEFAULT_SYNC_STATUS,
-      });
-
-      const savedOutbound = await manager.save(outboundTx);
-      inboundTx.linkedTransactionId = savedOutbound.id;
-      const savedInbound = await manager.save(inboundTx);
-      savedOutbound.linkedTransactionId = savedInbound.id;
-      await manager.save(savedOutbound);
+      const [savedOutbound, savedInbound] = await saveLinkedPair(
+        manager,
+        {
+          profileId,
+          type: TransactionType.TRANSFER,
+          amount: dto.amount,
+          currency: fromAccount.currency,
+          date: txDate,
+          description: dto.description || `Transfer to ${toAccount.name}`,
+          accountId: fromAccount.id,
+          isReversed: false,
+        },
+        {
+          profileId,
+          type: TransactionType.INCOME,
+          amount: dto.amount,
+          currency: toAccount.currency,
+          date: txDate,
+          description: dto.description || `Transfer from ${fromAccount.name}`,
+          accountId: toAccount.id,
+          isReversed: false,
+        },
+      );
 
       const updatedFromBalance = await this.ledgerService.getAccountBalance(
         profileId,

@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, IsNull, Repository } from 'typeorm';
+import { DEFAULT_SYNC_STATUS } from '../../../common/constants/sync-status.constants';
 import { TransactionType } from '../../../common/enums/transaction-type.enum';
 import {
   AccountEntity,
@@ -9,6 +10,7 @@ import {
   PersonEntity,
   TransactionEntity,
 } from '../../../database/entities';
+import { saveLinkedPair } from '../../ledger/linked-pair.util';
 import { BalanceGuardService } from '../../ledger/services/balance-guard.service';
 import { LedgerService } from '../../ledger/services/ledger.service';
 import { CurrencyService } from '../../reference/services/currency.service';
@@ -122,38 +124,32 @@ export class FundsTransactionsService {
         }
       }
 
-      // 1. Outflow from source fund & account
-      const outflow = manager.create(TransactionEntity, {
-        profileId,
-        accountId: fromAccount.id,
-        fundId: fromFund.id,
-        type: TransactionType.TRANSFER,
-        amount: dto.amount,
-        currency: fromAccount.currency,
-        date: txDate,
-        description:
-          dto.description || `Purpose transfer from fund '${fromFund.name}' to '${toFund.name}'`,
-        syncStatus: 'synced',
-      });
-      const savedOutflow = await manager.save(outflow);
-
-      // 2. Inflow into destination fund & account
-      const inflow = manager.create(TransactionEntity, {
-        profileId,
-        accountId: toAccount.id,
-        fundId: toFund.id,
-        type: TransactionType.CONTRIBUTION,
-        amount: dto.amount,
-        currency: toAccount.currency,
-        date: txDate,
-        description:
-          dto.description || `Purpose transfer from fund '${fromFund.name}' to '${toFund.name}'`,
-        syncStatus: 'synced',
-        linkedTransactionId: savedOutflow.id,
-      });
-      const savedInflow = await manager.save(inflow);
-      savedOutflow.linkedTransactionId = savedInflow.id;
-      await manager.save(savedOutflow);
+      const description =
+        dto.description || `Purpose transfer from fund '${fromFund.name}' to '${toFund.name}'`;
+      // Outflow from the source fund & account, inflow into the destination fund & account.
+      const [savedOutflow, savedInflow] = await saveLinkedPair(
+        manager,
+        {
+          profileId,
+          accountId: fromAccount.id,
+          fundId: fromFund.id,
+          type: TransactionType.TRANSFER,
+          amount: dto.amount,
+          currency: fromAccount.currency,
+          date: txDate,
+          description,
+        },
+        {
+          profileId,
+          accountId: toAccount.id,
+          fundId: toFund.id,
+          type: TransactionType.CONTRIBUTION,
+          amount: dto.amount,
+          currency: toAccount.currency,
+          date: txDate,
+          description,
+        },
+      );
 
       return { outflowTransaction: savedOutflow, inflowTransaction: savedInflow };
     };
@@ -222,7 +218,7 @@ export class FundsTransactionsService {
       date: dto.date ? new Date(dto.date) : new Date(),
       description: dto.description || `Deposit to fund '${fund.name}'`,
       people: person ? [person] : undefined,
-      syncStatus: 'synced',
+      syncStatus: DEFAULT_SYNC_STATUS,
     });
 
     return await this.transactionRepository.save(transaction);
@@ -301,7 +297,7 @@ export class FundsTransactionsService {
         date: dto.date ? new Date(dto.date) : new Date(),
         description: dto.description || `Expense from fund '${fund.name}'`,
         people: person ? [person] : undefined,
-        syncStatus: 'synced',
+        syncStatus: DEFAULT_SYNC_STATUS,
       });
 
       return await manager.save(TransactionEntity, transaction);
