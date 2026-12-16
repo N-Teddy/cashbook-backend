@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import Decimal from 'decimal.js';
 import { EntityManager, Repository } from 'typeorm';
 import { DEFAULT_SYNC_STATUS } from '../../../common/constants/sync-status.constants';
 import { SharedFundEntryType } from '../../../common/enums/shared-fund-entry-type.enum';
@@ -35,19 +36,20 @@ export class SharedFundsService {
    */
   private calculateStats(sharedFund: SharedFundEntity): SharedFundEntity {
     const entries = sharedFund.contributions || [];
-    let totalCollected = 0;
-    let totalWithdrawn = 0;
-    let totalRefunded = 0;
+    // Decimal: float sums of many entries drift (0.1 + 0.2 !== 0.3) and the balance check compares them.
+    let totalCollected = new Decimal(0);
+    let totalWithdrawn = new Decimal(0);
+    let totalRefunded = new Decimal(0);
     const uniqueContributors = new Set<string>();
 
     for (const item of entries) {
-      const amt = Math.abs(Number(item.amount) || 0);
+      const amt = new Decimal(item.amount || 0).abs();
       if (item.type === SharedFundEntryType.WITHDRAWAL || Number(item.amount) < 0) {
-        totalWithdrawn += amt;
+        totalWithdrawn = totalWithdrawn.plus(amt);
       } else if (item.type === SharedFundEntryType.REFUND) {
-        totalRefunded += amt;
+        totalRefunded = totalRefunded.plus(amt);
       } else {
-        totalCollected += amt;
+        totalCollected = totalCollected.plus(amt);
         if (item.personId) {
           uniqueContributors.add(`c:${item.personId}`);
         } else if (item.contributorProfileId) {
@@ -58,10 +60,13 @@ export class SharedFundsService {
       }
     }
 
-    sharedFund.totalCollected = totalCollected;
-    sharedFund.totalWithdrawn = totalWithdrawn;
-    sharedFund.totalRefunded = totalRefunded;
-    sharedFund.currentBalance = Math.max(0, totalCollected - totalWithdrawn - totalRefunded);
+    sharedFund.totalCollected = totalCollected.toNumber();
+    sharedFund.totalWithdrawn = totalWithdrawn.toNumber();
+    sharedFund.totalRefunded = totalRefunded.toNumber();
+    sharedFund.currentBalance = Math.max(
+      0,
+      totalCollected.minus(totalWithdrawn).minus(totalRefunded).toNumber(),
+    );
     sharedFund.contributorCount = uniqueContributors.size;
     // A contributor profile may belong to another user: expose only its public face.
     for (const item of entries) {

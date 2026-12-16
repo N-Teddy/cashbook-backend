@@ -90,7 +90,7 @@ export class SharedFundsTransactionsService {
       }
     }
 
-    this.currencyService.assertValidCurrency(dto.currency);
+    await this.assertCreatorCurrency(creatorProfileId, dto.currency);
     this.currencyService.assertValidAmount(dto.amount, dto.currency);
     const validContributionAmount = this.currencyService.round(dto.amount, dto.currency);
 
@@ -144,7 +144,7 @@ export class SharedFundsTransactionsService {
         }
       }
 
-      this.currencyService.assertValidCurrency(dto.currency);
+      await this.assertCreatorCurrency(creatorProfileId, dto.currency, manager);
       this.currencyService.assertValidAmount(dto.amount, dto.currency);
       const validWithdrawalAmount = this.currencyService.round(dto.amount, dto.currency);
 
@@ -170,9 +170,28 @@ export class SharedFundsTransactionsService {
       return {
         message: 'Withdrawal recorded successfully',
         sharedFundId: sharedFund.id,
-        amount: dto.amount,
+        amount: validWithdrawalAmount,
       };
     });
+  }
+
+  /**
+   * Balances are summed without converting, so every entry must use the creator profile's currency.
+   */
+  private async assertCreatorCurrency(
+    creatorProfileId: string,
+    currency: string,
+    manager: EntityManager = this.contributionRepository.manager,
+  ): Promise<void> {
+    const profile = await manager.findOneOrFail(ProfileEntity, {
+      where: { id: creatorProfileId },
+      select: { id: true, currency: true },
+    });
+    if (currency !== profile.currency) {
+      throw new BadRequestException(
+        `Shared fund entries must be in your profile currency '${profile.currency}', not '${currency}'.`,
+      );
+    }
   }
 
   /**
