@@ -6,6 +6,7 @@ import { SharedFundEntryType } from '../../common/enums/shared-fund-entry-type.e
 import { SharedFundStatus } from '../../common/enums/shared-fund-status.enum';
 import { AccountEntity } from '../../database/entities/account.entity';
 import { PersonEntity } from '../../database/entities/person.entity';
+import { ProfileEntity } from '../../database/entities/profile.entity';
 import { SharedFundEntity } from '../../database/entities/shared-fund.entity';
 import { SharedFundContributionEntity } from '../../database/entities/shared-fund-contribution.entity';
 import { CurrencyService } from '../reference/currency.service';
@@ -60,6 +61,14 @@ export class SharedFundsTransactionsService {
       if (person) {
         personId = person.id;
       } else {
+        const exists = await this.personRepository.manager.exists(ProfileEntity, {
+          where: { id: dto.contributorProfileId },
+        });
+        if (!exists) {
+          throw new NotFoundException(
+            `Contact or profile with ID '${dto.contributorProfileId}' not found`,
+          );
+        }
         contributorProfileId = dto.contributorProfileId;
       }
     }

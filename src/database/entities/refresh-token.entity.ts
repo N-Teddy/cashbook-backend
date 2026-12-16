@@ -30,6 +30,11 @@ export class RefreshTokenEntity extends BaseEntity {
   @Column({ name: 'expires_at', type: 'timestamp with time zone' })
   expiresAt: Date;
 
+  /** Stable across rotations of one login; access tokens carry it as `sid`. */
+  @Index()
+  @Column({ name: 'session_id', type: 'uuid', nullable: true })
+  sessionId?: string | null;
+
   @Column({ name: 'is_revoked', type: 'boolean', default: false })
   isRevoked: boolean;
 }

@@ -28,14 +28,6 @@ export class UpdateTransactionMetadataDto {
   @IsOptional()
   placeId?: string;
 
-  @ApiPropertyOptional({
-    description: 'Fund ID (UUID)',
-    example: 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
-  })
-  @IsUUID()
-  @IsOptional()
-  fundId?: string;
-
   @ApiPropertyOptional({ description: 'Associated Person IDs (UUIDs)', type: [String] })
   @IsArray()
   @IsUUID('all', { each: true })

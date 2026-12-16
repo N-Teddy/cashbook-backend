@@ -6,6 +6,7 @@ import {
   IsEnum,
   IsOptional,
   IsString,
+  IsUrl,
   MaxLength,
   MinLength,
 } from 'class-validator';
@@ -25,7 +26,7 @@ export class CreateCollectionDto {
 
   @ApiPropertyOptional({ description: 'URL or path to collection image' })
   @IsOptional()
-  @IsString()
+  @IsUrl({ protocols: ['https'], require_protocol: true })
   @MaxLength(500)
   image?: string;
 

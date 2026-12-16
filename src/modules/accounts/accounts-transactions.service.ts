@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import Decimal from 'decimal.js';
 import { Repository } from 'typeorm';
 import { DEFAULT_SYNC_STATUS } from '../../common/constants/sync-status.constants';
 import { TransactionType } from '../../common/enums/transaction-type.enum';
@@ -7,6 +8,7 @@ import { applyPagination } from '../../common/utils/pagination.util';
 import { endDateExclusive } from '../../common/utils/time.util';
 import { AccountEntity, TransactionEntity } from '../../database/entities';
 import { LedgerService } from '../ledger/ledger.service';
+import { CurrencyService } from '../reference/currency.service';
 import { QueryTransactionsDto } from '../transactions/dto/query-transactions.dto';
 import { ReconcileAccountDto, TransferFundsDto } from './dto';
 
@@ -18,6 +20,7 @@ export class AccountsTransactionsService {
     @InjectRepository(TransactionEntity)
     private readonly transactionRepository: Repository<TransactionEntity>,
     private readonly ledgerService: LedgerService,
+    private readonly currencyService: CurrencyService,
   ) {}
 
   /**
@@ -66,6 +69,8 @@ export class AccountsTransactionsService {
           `Inter-account transfers require matching currencies. Source is '${fromAccount.currency}', destination is '${toAccount.currency}'.`,
         );
       }
+
+      this.currencyService.assertValidAmount(dto.amount, fromAccount.currency);
 
       const currentFromBalance = await this.ledgerService.getAccountBalance(
         profileId,
@@ -165,9 +170,14 @@ export class AccountsTransactionsService {
         manager,
       );
 
-      const difference = dto.actualBalance - currentBalance;
+      if (!this.currencyService.validateAmountPrecision(dto.actualBalance, account.currency)) {
+        throw new BadRequestException(
+          `Balance ${dto.actualBalance} has more decimals than '${account.currency}' allows.`,
+        );
+      }
+      const difference = new Decimal(dto.actualBalance).minus(currentBalance).toNumber();
 
-      if (Math.abs(difference) < 0.01) {
+      if (difference === 0) {
         return {
           message: 'Account balance is already aligned with actual balance',
           accountId,

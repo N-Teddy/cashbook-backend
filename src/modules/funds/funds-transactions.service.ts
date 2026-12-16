@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, IsNull, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, IsNull, Repository } from 'typeorm';
 import { TransactionType } from '../../common/enums/transaction-type.enum';
 import {
   AccountEntity,
@@ -38,6 +38,7 @@ export class FundsTransactionsService {
   async transferPurpose(
     profileId: string,
     dto: TransferFundBalanceDto,
+    outerManager?: EntityManager,
   ): Promise<{ outflowTransaction: TransactionEntity; inflowTransaction: TransactionEntity }> {
     if (dto.fromFundId === dto.toFundId) {
       throw new BadRequestException('Source and destination funds must be different');
@@ -45,7 +46,8 @@ export class FundsTransactionsService {
 
     const txDate = dto.date ? new Date(dto.date) : new Date();
 
-    return await this.dataSource.transaction(async (manager) => {
+    // Callers moving money in several steps pass their manager so every step commits together.
+    const run = async (manager: EntityManager) => {
       // Deterministic lock acquisition to eliminate deadlocks
       const [firstAccId, secondAccId] = [dto.fromAccountId, dto.toAccountId].sort();
       await manager.findOne(AccountEntity, {
@@ -161,7 +163,8 @@ export class FundsTransactionsService {
       await manager.save(savedOutflow);
 
       return { outflowTransaction: savedOutflow, inflowTransaction: savedInflow };
-    });
+    };
+    return outerManager ? run(outerManager) : this.dataSource.transaction(run);
   }
 
   /**

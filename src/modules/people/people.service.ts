@@ -162,7 +162,7 @@ export class PeopleService {
     file: Express.Multer.File,
   ): Promise<PersonEntity> {
     const person = await this.findOne(profileId, id);
-    const result = await this.uploadService.uploadFile(file, 'people/avatars');
+    const result = await this.uploadService.uploadFile(file, 'people/avatars', true);
     person.image = result.url;
     return this.personRepository.save(person);
   }

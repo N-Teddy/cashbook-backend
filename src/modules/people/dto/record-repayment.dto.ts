@@ -11,6 +11,14 @@ import {
 } from 'class-validator';
 import { RepaymentDirection } from '../../../common/enums';
 
+/** What to do with the part of a repayment above the outstanding debt. */
+export enum RepaymentOverpayment {
+  /** The excess is a gift (no debt remains). */
+  GIFT = 'gift',
+  /** The excess becomes a debt in the other direction. */
+  NEW_DEBT = 'new_debt',
+}
+
 export class RecordRepaymentDto {
   @ApiProperty({
     description: 'Account ID associated with the repayment (UUID)',
@@ -46,4 +54,13 @@ export class RecordRepaymentDto {
   @IsString()
   @IsOptional()
   notes?: string;
+
+  @ApiPropertyOptional({
+    enum: RepaymentOverpayment,
+    description:
+      'Required only when the amount is above the outstanding debt: treat the excess as a gift or as a new debt the other way.',
+  })
+  @IsEnum(RepaymentOverpayment)
+  @IsOptional()
+  overpayment?: RepaymentOverpayment;
 }

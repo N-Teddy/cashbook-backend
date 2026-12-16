@@ -87,6 +87,14 @@ export class AccountsService {
 
     // 1. Currency Lock & Validity Enforcement
     this.currencyService.assertValidCurrency(dto.currency);
+    if (
+      dto.initialBalance &&
+      !this.currencyService.validateAmountPrecision(dto.initialBalance, dto.currency)
+    ) {
+      throw new BadRequestException(
+        `Initial balance ${dto.initialBalance} has more decimals than '${dto.currency}' allows.`,
+      );
+    }
     if (profile.currency !== dto.currency) {
       throw new BadRequestException(
         `Account currency '${dto.currency}' must match profile base currency '${profile.currency}'`,

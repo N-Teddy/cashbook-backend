@@ -3,9 +3,11 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
   HttpStatus,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   UploadedFile,
@@ -61,7 +63,7 @@ export class ProfilesController {
   @ApiResponse({ status: 200, description: 'Profile details.' })
   async findProfileById(
     @CurrentUser() user: UserEntity,
-    @Param('id') profileId: string,
+    @Param('id', ParseUUIDPipe) profileId: string,
   ): Promise<ProfileEntity> {
     return this.profilesService.findProfileById(user.id, profileId);
   }
@@ -71,10 +73,11 @@ export class ProfilesController {
   @ApiResponse({ status: 200, description: 'Profile updated successfully.' })
   async updateProfile(
     @CurrentUser() user: UserEntity,
-    @Param('id') profileId: string,
+    @Param('id', ParseUUIDPipe) profileId: string,
     @Body() dto: UpdateProfileDto,
+    @Headers('x-profile-unlock') unlockToken?: string,
   ): Promise<ProfileEntity> {
-    return this.profilesService.updateProfile(user.id, profileId, dto);
+    return this.profilesService.updateProfile(user, profileId, dto, unlockToken);
   }
 
   @Delete(':id')
@@ -83,9 +86,10 @@ export class ProfilesController {
   @ApiResponse({ status: 200, description: 'Profile deleted successfully.' })
   async deleteProfile(
     @CurrentUser() user: UserEntity,
-    @Param('id') profileId: string,
+    @Param('id', ParseUUIDPipe) profileId: string,
+    @Headers('x-profile-unlock') unlockToken?: string,
   ): Promise<{ message: string }> {
-    return this.profilesService.deleteProfile(user.id, profileId);
+    return this.profilesService.deleteProfile(user, profileId, unlockToken);
   }
 
   @Post(':id/set-default')
@@ -94,7 +98,7 @@ export class ProfilesController {
   @ApiResponse({ status: 200, description: 'Default profile updated.' })
   async setDefaultProfile(
     @CurrentUser() user: UserEntity,
-    @Param('id') profileId: string,
+    @Param('id', ParseUUIDPipe) profileId: string,
   ): Promise<ProfileEntity> {
     return this.profilesService.setDefaultProfile(user.id, profileId);
   }
@@ -105,10 +109,10 @@ export class ProfilesController {
   @ApiResponse({ status: 200, description: 'PIN verification result.' })
   async verifyPin(
     @CurrentUser() user: UserEntity,
-    @Param('id') profileId: string,
+    @Param('id', ParseUUIDPipe) profileId: string,
     @Body() dto: VerifyPinDto,
-  ): Promise<{ valid: boolean }> {
-    return this.profilesService.verifyPin(user.id, profileId, dto);
+  ): Promise<{ valid: boolean; unlockToken?: string }> {
+    return this.profilesService.verifyPin(user, profileId, dto);
   }
 
   @Post(':id/change-pin')
@@ -117,7 +121,7 @@ export class ProfilesController {
   @ApiResponse({ status: 200, description: 'PIN changed successfully.' })
   async changePin(
     @CurrentUser() user: UserEntity,
-    @Param('id') profileId: string,
+    @Param('id', ParseUUIDPipe) profileId: string,
     @Body() dto: ChangePinDto,
   ): Promise<{ message: string }> {
     return this.profilesService.changePin(user.id, profileId, dto);
@@ -129,7 +133,7 @@ export class ProfilesController {
   @ApiResponse({ status: 200, description: 'PIN reset OTP dispatched.' })
   async forgotPin(
     @CurrentUser() user: UserEntity,
-    @Param('id') profileId: string,
+    @Param('id', ParseUUIDPipe) profileId: string,
   ): Promise<{ message: string }> {
     return this.profilesService.forgotPin(user, profileId);
   }
@@ -140,7 +144,7 @@ export class ProfilesController {
   @ApiResponse({ status: 200, description: 'PIN reset successfully.' })
   async resetPin(
     @CurrentUser() user: UserEntity,
-    @Param('id') profileId: string,
+    @Param('id', ParseUUIDPipe) profileId: string,
     @Body() dto: ResetPinDto,
   ): Promise<{ message: string }> {
     return this.profilesService.resetPin(user, profileId, dto);
@@ -160,9 +164,10 @@ export class ProfilesController {
   @ApiResponse({ status: 200, description: 'Avatar uploaded and profile updated.' })
   async uploadAvatar(
     @CurrentUser() user: UserEntity,
-    @Param('id') profileId: string,
+    @Param('id', ParseUUIDPipe) profileId: string,
     @UploadedFile() file: Express.Multer.File,
+    @Headers('x-profile-unlock') unlockToken?: string,
   ): Promise<ProfileEntity> {
-    return this.profilesService.uploadAvatar(user.id, profileId, file);
+    return this.profilesService.uploadAvatar(user, profileId, file, unlockToken);
   }
 }

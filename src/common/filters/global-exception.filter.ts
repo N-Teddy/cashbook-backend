@@ -7,9 +7,19 @@ import {
   Logger,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
+import { QueryFailedError } from 'typeorm';
 import { ErrorDefinition, RESPONSE_CODES } from '../constants/response-codes';
 import { CustomErrorException } from '../exceptions/custom-error.exception';
 import { ErrorResponse } from '../interfaces/response.interface';
+
+const BAD_INPUT_PG_CODES: Record<string, string> = {
+  '22P02': 'Invalid identifier or value format.',
+  '22001': 'A text value is longer than allowed.',
+  '22003': 'A numeric value is out of range.',
+  '22007': 'Invalid date value.',
+  '22008': 'Date value out of range.',
+};
+const pgCode = (e: QueryFailedError) => String((e.driverError as { code?: string })?.code ?? '');
 
 interface ExceptionResponseBody {
   code?: number | string;
@@ -86,6 +96,14 @@ export class GlobalExceptionFilter implements ExceptionFilter {
           messageKey: `error.http_${status}`,
         };
       }
+    } else if (exception instanceof QueryFailedError && BAD_INPUT_PG_CODES[pgCode(exception)]) {
+      // Input the DTOs let through but Postgres rejects (bad uuid, too long, out of range) is a 400.
+      status = HttpStatus.BAD_REQUEST;
+      errorDef = {
+        ...RESPONSE_CODES.BAD_REQUEST,
+        defaultMessage: BAD_INPUT_PG_CODES[pgCode(exception)],
+        messageKey: 'error.http_400',
+      };
     } else if (exception instanceof Error) {
       const isProduction = process.env.NODE_ENV === 'production';
       errorDef = {

@@ -217,11 +217,15 @@ export class AuthService {
     const type = dto.type || OtpType.EMAIL_VERIFICATION;
 
     const user = await this.userRepository.findOne({ where: { email: cleanEmail } });
-    if (!user) {
-      throw new CustomErrorException(RESPONSE_CODES.USER_NOT_FOUND);
+    // Same answer whether or not we send: the response must not reveal which emails exist.
+    const shouldSend =
+      user &&
+      ((type === OtpType.EMAIL_VERIFICATION && !user.emailVerified) ||
+        type === OtpType.PASSWORD_RESET ||
+        (type === OtpType.ACCOUNT_LINKING && !user.passwordHash));
+    if (shouldSend) {
+      await this.sendOtpQuietly(cleanEmail, type);
     }
-
-    await this.otpService.generateAndSendOtp(cleanEmail, type);
     return { message: RESPONSE_CODES.OTP_RESEND_SUCCESS.defaultMessage };
   }
 
@@ -299,11 +303,15 @@ export class AuthService {
       throw new CustomErrorException(RESPONSE_CODES.USER_NOT_FOUND);
     }
 
-    return await this.generateTokens(user);
+    return await this.generateTokens(user, matchedRecord.sessionId ?? undefined);
   }
 
-  async logout(userId: string): Promise<{ message: string }> {
-    await this.refreshTokenRepository.update({ userId, isRevoked: false }, { isRevoked: true });
+  async logout(userId: string, sessionId?: string): Promise<{ message: string }> {
+    // Only this device's session. Tokens without a session id predate sessions: end them all.
+    await this.refreshTokenRepository.update(
+      sessionId ? { userId, sessionId } : { userId, isRevoked: false },
+      { isRevoked: true },
+    );
     return { message: 'Logged out successfully.' };
   }
 
@@ -338,12 +346,10 @@ export class AuthService {
     const cleanEmail = dto.email.toLowerCase().trim();
     const user = await this.userRepository.findOne({ where: { email: cleanEmail } });
 
-    if (!user) {
-      return { message: 'If an account exists for this email, a reset code has been sent.' };
+    if (user) {
+      await this.sendOtpQuietly(cleanEmail, OtpType.PASSWORD_RESET);
     }
-
-    await this.otpService.generateAndSendOtp(cleanEmail, OtpType.PASSWORD_RESET);
-    return { message: 'Password reset code has been sent to your email.' };
+    return { message: 'If an account exists for this email, a reset code has been sent.' };
   }
 
   async verifyResetCode(dto: VerifyResetCodeDto): Promise<{ message: string; resetToken: string }> {
@@ -361,6 +367,7 @@ export class AuthService {
         sub: user.id,
         email: cleanEmail,
         purpose: 'password_reset',
+        tokenVersion: user.tokenVersion,
       },
       {
         secret: this.configService.jwtSecret,
@@ -375,13 +382,14 @@ export class AuthService {
   }
 
   async resetPassword(dto: ResetPasswordDto): Promise<{ message: string }> {
-    let payload: { sub: string; email: string; purpose: string };
+    let payload: { sub: string; email: string; purpose: string; tokenVersion?: number };
 
     try {
       payload = this.jwtService.verify<{
         sub: string;
         email: string;
         purpose: string;
+        tokenVersion?: number;
       }>(dto.resetToken, {
         secret: this.configService.jwtSecret,
       });
@@ -401,6 +409,12 @@ export class AuthService {
     const user = await this.userRepository.findOne({ where: { id: payload.sub } });
     if (!user) {
       throw new CustomErrorException(RESPONSE_CODES.USER_NOT_FOUND);
+    }
+    // Single use: a successful reset bumps tokenVersion (logoutAll), which voids this token.
+    if (payload.tokenVersion !== user.tokenVersion) {
+      throw new CustomErrorException(RESPONSE_CODES.TOKEN_EXPIRED, {
+        message: 'Reset session expired or invalid. Please request a new code.',
+      });
     }
 
     user.passwordHash = await bcrypt.hash(dto.newPassword, this.configService.saltRoundsPassword);
@@ -429,6 +443,9 @@ export class AuthService {
       user.providers.push('email_password');
     }
     user.emailVerified = true;
+    // A new credential was set: end every existing session before issuing fresh tokens.
+    user.tokenVersion += 1;
+    await this.refreshTokenRepository.update({ userId: user.id }, { isRevoked: true });
     await this.userRepository.save(user);
 
     return this.buildAuthResponse(user, await this.generateTokens(user));
@@ -445,6 +462,15 @@ export class AuthService {
     }
 
     return this.buildAuthResponse(freshUser);
+  }
+
+  /** Public OTP endpoints: a cooldown error would reveal that the email exists, so drop it. */
+  private async sendOtpQuietly(email: string, type: OtpType): Promise<void> {
+    try {
+      await this.otpService.generateAndSendOtp(email, type);
+    } catch (err) {
+      if (!(err instanceof CustomErrorException && err.getStatus() === 429)) throw err;
+    }
   }
 
   private buildAuthResponse(user: UserEntity, tokens?: AuthTokens): AuthResponse {
@@ -465,7 +491,10 @@ export class AuthService {
     };
   }
 
-  private async generateTokens(user: UserEntity): Promise<AuthTokens> {
+  private async generateTokens(
+    user: UserEntity,
+    sessionId: string = crypto.randomUUID(),
+  ): Promise<AuthTokens> {
     // Keep revoked tokens until expiry: reuse detection in refreshToken() needs them.
     await this.refreshTokenRepository.delete({ userId: user.id, expiresAt: LessThan(new Date()) });
 
@@ -474,6 +503,8 @@ export class AuthService {
       email: user.email,
       tokenVersion: user.tokenVersion,
       type: 'access',
+      sid: sessionId,
+      jti: crypto.randomUUID(),
     };
     const accessToken = this.jwtService.sign(payload, {
       secret: this.configService.jwtSecret,
@@ -486,6 +517,7 @@ export class AuthService {
       email: user.email,
       tokenVersion: user.tokenVersion,
       type: 'refresh',
+      jti: crypto.randomUUID(),
     };
     const refreshToken = this.jwtService.sign(refreshPayload, {
       secret: this.configService.jwtRefreshSecret,
@@ -500,6 +532,7 @@ export class AuthService {
     const refreshTokenEntity = this.refreshTokenRepository.create({
       userId: user.id,
       tokenHash,
+      sessionId,
       expiresAt,
       isRevoked: false,
     });

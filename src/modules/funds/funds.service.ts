@@ -169,7 +169,7 @@ export class FundsService {
             description: `Initial funding transfer from '${sourceFund.name}' to '${savedFund.name}'`,
             syncStatus: 'synced',
           });
-          await manager.save(outflow);
+          const savedOutflow = await manager.save(outflow);
 
           const inflow = manager.create(TransactionEntity, {
             profileId,
@@ -181,8 +181,15 @@ export class FundsService {
             date: new Date(),
             description: `Initial funding transfer from '${sourceFund.name}' to '${savedFund.name}'`,
             syncStatus: 'synced',
+            linkedTransactionId: savedOutflow.id,
           });
-          await manager.save(inflow);
+          const savedInflow = await manager.save(inflow);
+          // Linked legs: reversing one reverses both, so the money cannot vanish.
+          await manager.update(
+            TransactionEntity,
+            { id: savedOutflow.id },
+            { linkedTransactionId: savedInflow.id },
+          );
         } else {
           // First fund creation: verify physical account has sufficient balance
           const sourceAccountBalance = await this.ledgerService.getAccountBalance(
@@ -210,7 +217,7 @@ export class FundsService {
             description: `Initial capital allocation for fund '${savedFund.name}'`,
             syncStatus: 'synced',
           });
-          await manager.save(outflow);
+          const savedOutflow = await manager.save(outflow);
 
           const inflow = manager.create(TransactionEntity, {
             profileId,
@@ -222,8 +229,15 @@ export class FundsService {
             date: new Date(),
             description: `Initial capital allocation for fund '${savedFund.name}'`,
             syncStatus: 'synced',
+            linkedTransactionId: savedOutflow.id,
           });
-          await manager.save(inflow);
+          const savedInflow = await manager.save(inflow);
+          // Linked legs: reversing one reverses both, so the money cannot vanish.
+          await manager.update(
+            TransactionEntity,
+            { id: savedOutflow.id },
+            { linkedTransactionId: savedInflow.id },
+          );
         }
       }
 
@@ -323,53 +337,65 @@ export class FundsService {
       throw new BadRequestException('Cannot transfer funds involving archived logical funds.');
     }
 
-    const sourceBalance = await this.ledgerService.getFundBalance(profileId, sourceFundId);
-    if (sourceBalance < dto.amount) {
-      throw new BadRequestException(
-        `Insufficient fund balance for transfer. Available: ${sourceBalance.toFixed(2)}, Requested: ${dto.amount.toFixed(2)}`,
-      );
-    }
-
-    const accounts = await this.accountRepository.find({
-      where: { profileId, archivedAt: IsNull() },
-      order: { isDefault: 'DESC', createdAt: 'ASC' },
-    });
-
-    let remaining = dto.amount;
-    for (const acc of accounts) {
-      if (remaining <= 0) break;
-      const balanceInAcc = await this.ledgerService.getFundBalanceInAccount(
+    // One DB transaction: if any step fails, none of the per-account moves commit.
+    return this.fundRepository.manager.transaction(async (manager) => {
+      const sourceBalance = await this.ledgerService.getFundBalance(
         profileId,
-        sourceFund.id,
-        acc.id,
+        sourceFundId,
+        manager,
       );
-      if (balanceInAcc > 0) {
-        const transferAmount = Math.min(balanceInAcc, remaining);
-        await this.fundsTransactionsService.transferPurpose(profileId, {
-          fromFundId: sourceFund.id,
-          toFundId: targetFund.id,
-          fromAccountId: acc.id,
-          toAccountId: acc.id,
-          amount: transferAmount,
-          description:
-            dto.notes || `Purpose transfer from '${sourceFund.name}' to '${targetFund.name}'`,
-        });
-        remaining -= transferAmount;
+      if (sourceBalance < dto.amount) {
+        throw new BadRequestException(
+          `Insufficient fund balance for transfer. Available: ${sourceBalance.toFixed(2)}, Requested: ${dto.amount.toFixed(2)}`,
+        );
       }
-    }
 
-    if (remaining > 0.001) {
-      throw new BadRequestException(
-        `Unable to allocate purpose transfer across accounts. Remaining unallocated: ${remaining.toFixed(2)}`,
-      );
-    }
+      const accounts = await manager.find(AccountEntity, {
+        where: { profileId, archivedAt: IsNull() },
+        order: { isDefault: 'DESC', createdAt: 'ASC' },
+      });
 
-    return {
-      message: 'Purpose transfer completed successfully',
-      sourceFundId: sourceFund.id,
-      targetFundId: targetFund.id,
-      amount: dto.amount,
-    };
+      let remaining = dto.amount;
+      for (const acc of accounts) {
+        if (remaining <= 0) break;
+        const balanceInAcc = await this.ledgerService.getFundBalanceInAccount(
+          profileId,
+          sourceFund.id,
+          acc.id,
+          manager,
+        );
+        if (balanceInAcc > 0) {
+          const transferAmount = Math.min(balanceInAcc, remaining);
+          await this.fundsTransactionsService.transferPurpose(
+            profileId,
+            {
+              fromFundId: sourceFund.id,
+              toFundId: targetFund.id,
+              fromAccountId: acc.id,
+              toAccountId: acc.id,
+              amount: transferAmount,
+              description:
+                dto.notes || `Purpose transfer from '${sourceFund.name}' to '${targetFund.name}'`,
+            },
+            manager,
+          );
+          remaining -= transferAmount;
+        }
+      }
+
+      if (remaining > 0.001) {
+        throw new BadRequestException(
+          `Unable to allocate purpose transfer across accounts. Remaining unallocated: ${remaining.toFixed(2)}`,
+        );
+      }
+
+      return {
+        message: 'Purpose transfer completed successfully',
+        sourceFundId: sourceFund.id,
+        targetFundId: targetFund.id,
+        amount: dto.amount,
+      };
+    });
   }
 
   /**

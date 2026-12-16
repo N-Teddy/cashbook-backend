@@ -37,6 +37,18 @@ export class ProfileEntity extends BaseEntity {
   @Column({ name: 'is_biometric_enabled', type: 'boolean', default: false })
   isBiometricEnabled: boolean;
 
-  @Column({ name: 'pin_hash', type: 'varchar', nullable: true })
+  /** Never selected by default: load it explicitly with addSelect('profile.pinHash'). */
+  @Column({ name: 'pin_hash', type: 'varchar', nullable: true, select: false })
   pinHash?: string | null;
+
+  @Column({ name: 'pin_failed_attempts', type: 'int', default: 0, select: false })
+  pinFailedAttempts?: number;
+
+  @Column({
+    name: 'pin_locked_until',
+    type: 'timestamp with time zone',
+    nullable: true,
+    select: false,
+  })
+  pinLockedUntil?: Date | null;
 }

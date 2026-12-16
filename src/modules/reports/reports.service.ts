@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { TransactionType } from '../../common/enums/transaction-type.enum';
@@ -29,6 +29,10 @@ export class ReportsService {
       .andWhere('tx.reverses_transaction_id IS NULL')
       // Transfer legs move money between own accounts; they are neither income nor expense.
       .andWhere('tx.linked_transaction_id IS NULL');
+
+    if (query.startDate && query.endDate && new Date(query.startDate) > new Date(query.endDate)) {
+      throw new BadRequestException('startDate must be on or before endDate.');
+    }
 
     if (query.startDate) {
       qb.andWhere('tx.date >= :startDate', { startDate: new Date(query.startDate) });

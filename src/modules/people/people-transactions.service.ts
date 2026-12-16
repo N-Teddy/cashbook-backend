@@ -17,6 +17,7 @@ import {
   LendMoneyDto,
   RecordGiftDto,
   RecordRepaymentDto,
+  RepaymentOverpayment,
   WriteOffDebtDto,
 } from './dto';
 
@@ -158,12 +159,31 @@ export class PeopleTransactionsService {
       this.currencyService.assertValidAmount(dto.amount, account.currency);
       dto.amount = this.currencyService.round(dto.amount, account.currency);
 
-      let amount = dto.amount;
+      const received = dto.direction === RepaymentDirection.RECEIVED;
+      const { netBalance } = await this.ledgerService.getPersonDebtSummary(
+        profileId,
+        personId,
+        manager,
+      );
+      // Positive net = contact owes user; a repayment can only settle the side that owes.
+      const outstanding = Math.max(0, received ? netBalance : -netBalance);
+      let giftExcess = 0;
+      if (dto.amount > outstanding) {
+        if (!dto.overpayment) {
+          throw new BadRequestException(
+            `Repayment of ${dto.amount} is above the outstanding debt of ${outstanding}. Set overpayment to 'gift' or 'new_debt' to say what the extra ${this.currencyService.round(dto.amount - outstanding, account.currency)} is.`,
+          );
+        }
+        if (dto.overpayment === RepaymentOverpayment.GIFT) {
+          giftExcess = this.currencyService.round(dto.amount - outstanding, account.currency);
+        }
+      }
+
+      let amount = dto.amount - giftExcess;
       let description = dto.notes;
 
-      if (dto.direction === RepaymentDirection.RECEIVED) {
+      if (received) {
         // Contact pays back money owed to user (Account Inflow)
-        amount = Math.abs(dto.amount);
         description = description || `Repayment received from ${person.name}`;
       } else {
         // User pays back money owed to contact (Account Outflow)
@@ -177,22 +197,46 @@ export class PeopleTransactionsService {
             `Insufficient balance in account '${account.name}'. Current: ${accountBalance}, Required: ${dto.amount}`,
           );
         }
-        amount = -Math.abs(dto.amount);
+        amount = -Math.abs(amount);
         description = description || `Repayment paid to ${person.name}`;
       }
+      if (received) amount = Math.abs(amount);
 
-      const transaction = manager.create(TransactionEntity, {
-        profileId,
-        type: TransactionType.ADJUSTMENT,
-        amount,
-        currency: account.currency,
-        date: dto.date ? new Date(dto.date) : new Date(),
-        description,
-        accountId: dto.accountId,
-        people: [person],
-      });
-
-      return manager.save(TransactionEntity, transaction);
+      const date = dto.date ? new Date(dto.date) : new Date();
+      let saved: TransactionEntity | null = null;
+      if (amount !== 0) {
+        saved = await manager.save(
+          manager.create(TransactionEntity, {
+            profileId,
+            type: TransactionType.ADJUSTMENT,
+            amount,
+            currency: account.currency,
+            date,
+            description,
+            accountId: dto.accountId,
+            people: [person],
+          }),
+        );
+      }
+      if (giftExcess > 0) {
+        // Same sign convention as gift(): given = positive outflow, received = negative inflow.
+        const gift = await manager.save(
+          manager.create(TransactionEntity, {
+            profileId,
+            type: TransactionType.GIFT,
+            amount: received ? -giftExcess : giftExcess,
+            currency: account.currency,
+            date,
+            description: received
+              ? `Overpayment from ${person.name} kept as a gift`
+              : `Overpayment to ${person.name} given as a gift`,
+            accountId: dto.accountId,
+            people: [person],
+          }),
+        );
+        saved ??= gift;
+      }
+      return saved as TransactionEntity;
     });
   }
 
@@ -332,7 +376,7 @@ export class PeopleTransactionsService {
     const [items, total] = await qb.getManyAndCount();
 
     return {
-      items,
+      data: items,
       total,
       page,
       limit,

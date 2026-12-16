@@ -17,6 +17,10 @@ export class EmailOtpEntity extends BaseEntity {
   @Column({ type: 'enum', enum: OtpType, default: OtpType.EMAIL_VERIFICATION })
   type: OtpType;
 
+  /** What the code is for beyond its type, e.g. the profile id of a PIN reset. */
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  subject?: string | null;
+
   @Column({ name: 'attempts_count', type: 'int', default: 0 })
   attemptsCount: number;
 

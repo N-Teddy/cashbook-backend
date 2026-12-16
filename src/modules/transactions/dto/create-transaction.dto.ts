@@ -8,6 +8,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  IsUrl,
   IsUUID,
   Min,
   ValidateNested,
@@ -32,7 +33,7 @@ export class CreateTransactionSplitSourceDto {
 
 export class CreateAttachmentDto {
   @ApiProperty({ description: 'Attachment file URL', example: 'https://example.com/receipt.pdf' })
-  @IsString()
+  @IsUrl({ protocols: ['https'], require_protocol: true })
   @IsNotEmpty()
   fileUrl: string;
 

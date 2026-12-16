@@ -9,6 +9,12 @@ import { CreateCollectionDto } from './dto/create-collection.dto';
 import { QueryCollectionsDto } from './dto/query-collections.dto';
 import { UpdateCollectionDto } from './dto/update-collection.dto';
 
+function assertDateOrder(start?: string | Date | null, end?: string | Date | null): void {
+  if (start && end && new Date(start) > new Date(end)) {
+    throw new BadRequestException('endDate must be on or after startDate.');
+  }
+}
+
 @Injectable()
 export class CollectionsService {
   constructor(
@@ -86,6 +92,7 @@ export class CollectionsService {
         await manager.update(CollectionEntity, { profileId, isFocus: true }, { isFocus: false });
       }
 
+      assertDateOrder(dto.startDate, dto.endDate);
       const collection = manager.create(CollectionEntity, {
         profileId,
         name: dto.name,
@@ -135,6 +142,7 @@ export class CollectionsService {
       if (dto.status !== undefined) collection.status = dto.status;
       if (dto.startDate !== undefined) collection.startDate = dto.startDate;
       if (dto.endDate !== undefined) collection.endDate = dto.endDate;
+      assertDateOrder(collection.startDate, collection.endDate);
 
       return manager.save(collection);
     });

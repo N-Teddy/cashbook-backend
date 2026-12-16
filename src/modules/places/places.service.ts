@@ -149,7 +149,7 @@ export class PlacesService {
     file: Express.Multer.File,
   ): Promise<PlaceEntity> {
     const place = await this.findOne(profileId, id);
-    const result = await this.uploadService.uploadFile(file, 'places/images');
+    const result = await this.uploadService.uploadFile(file, 'places/images', true);
     place.image = result.url;
     return this.placeRepository.save(place);
   }

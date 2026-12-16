@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsEmail, IsNotEmpty, IsString } from 'class-validator';
+import { IsEmail, IsNotEmpty } from 'class-validator';
+import { IsPassword } from '../../../common/decorators/is-password.decorator';
 
 export class RegisterDto {
   @ApiProperty({ example: 'user@example.com', description: 'Valid email address' })
@@ -11,7 +12,6 @@ export class RegisterDto {
     example: 'myPassword123',
     description: 'User chosen password',
   })
-  @IsString()
-  @IsNotEmpty()
+  @IsPassword()
   password: string;
 }

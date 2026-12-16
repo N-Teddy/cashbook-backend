@@ -258,6 +258,22 @@ export const RESPONSE_CODES = {
     notificationStyle: 'error' as const,
     status: 403,
   },
+  PROFILE_LOCKED: {
+    code: 3053,
+    messageKey: 'error.profileLocked',
+    defaultMessage: 'This profile is locked. Enter its PIN to unlock it.',
+    severity: 'WARNING' as const,
+    notificationStyle: 'warning' as const,
+    status: 423,
+  },
+  PIN_ATTEMPTS_EXCEEDED: {
+    code: 3054,
+    messageKey: 'error.pinAttemptsExceeded',
+    defaultMessage: 'Too many incorrect PIN attempts. Try again later or reset your PIN by email.',
+    severity: 'ERROR' as const,
+    notificationStyle: 'error' as const,
+    status: 429,
+  },
 
   // Sync Engine Codes (4000 - 4099)
   SYNC_PUSH_SUCCESS: {

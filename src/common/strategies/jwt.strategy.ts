@@ -2,6 +2,7 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { DataSource } from 'typeorm';
+import { RefreshTokenEntity } from '../../database/entities/refresh-token.entity';
 import { UserEntity } from '../../database/entities/user.entity';
 import { AppConfigService } from '../config/config.service';
 
@@ -10,6 +11,7 @@ export interface JwtPayload {
   email: string;
   tokenVersion?: number;
   type?: 'access' | 'refresh';
+  sid?: string;
 }
 
 @Injectable()
@@ -46,6 +48,15 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
 
     if (payload.tokenVersion !== undefined && user.tokenVersion !== payload.tokenVersion) {
       throw new UnauthorizedException('Session expired or invalidated');
+    }
+
+    if (payload.sid) {
+      // Per-device logout: the session's refresh tokens are revoked, so its access tokens die too.
+      const live = await this.dataSource
+        .getRepository(RefreshTokenEntity)
+        .exists({ where: { userId: user.id, sessionId: payload.sid, isRevoked: false } });
+      if (!live) throw new UnauthorizedException('Session expired or invalidated');
+      user.sessionId = payload.sid;
     }
 
     return user;

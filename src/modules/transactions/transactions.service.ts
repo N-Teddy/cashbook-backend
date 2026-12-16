@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, In, IsNull, Repository } from 'typeorm';
 import { DEFAULT_SYNC_STATUS } from '../../common/constants/sync-status.constants';
+import { CollectionStatus } from '../../common/enums/collection-status.enum';
 import { TransactionType } from '../../common/enums/transaction-type.enum';
 import { applyPagination } from '../../common/utils/pagination.util';
 import { endDateExclusive } from '../../common/utils/time.util';
@@ -33,6 +34,13 @@ export const OUTFLOW_TYPES: TransactionType[] = [
   TransactionType.EXPENSE,
   TransactionType.TRANSFER,
   TransactionType.DEBT,
+  TransactionType.GIFT,
+];
+
+/** Types POST /transactions may create; the rest are written only by their dedicated flows. */
+export const GENERIC_TRANSACTION_TYPES: TransactionType[] = [
+  TransactionType.INCOME,
+  TransactionType.EXPENSE,
   TransactionType.GIFT,
 ];
 
@@ -222,6 +230,12 @@ export class TransactionsService {
       throw new NotFoundException(`Profile with ID '${profileId}' not found`);
     }
 
+    if (!GENERIC_TRANSACTION_TYPES.includes(dto.type)) {
+      throw new BadRequestException(
+        `Type '${dto.type}' has its own endpoint (transfers, reconcile, people, funds) and cannot be created here.`,
+      );
+    }
+
     this.currencyService.assertValidCurrency(dto.currency);
     this.currencyService.assertValidAmount(dto.amount, dto.currency);
     dto.amount = this.currencyService.round(dto.amount, dto.currency);
@@ -242,6 +256,11 @@ export class TransactionsService {
     if (primaryAccount.archivedAt) {
       throw new BadRequestException(
         `Primary Account '${primaryAccount.name}' is archived and cannot process transactions.`,
+      );
+    }
+    if (primaryAccount.currency !== dto.currency) {
+      throw new BadRequestException(
+        `Transaction currency '${dto.currency}' does not match account currency '${primaryAccount.currency}'`,
       );
     }
 
@@ -269,6 +288,9 @@ export class TransactionsService {
       }
       if (collection.archivedAt) {
         throw new BadRequestException(`Collection '${collection.name}' is archived.`);
+      }
+      if (collection.status !== CollectionStatus.ACTIVE) {
+        throw new BadRequestException(`Collection '${collection.name}' is ${collection.status}.`);
       }
     }
 
@@ -506,22 +528,68 @@ export class TransactionsService {
         throw new BadRequestException('Cannot reverse a transaction that is itself a reversal.');
       }
 
-      const reversalDate = dto.reversalDate ? new Date(dto.reversalDate) : new Date();
-      const savedReversal = await this.writeReversal(manager, original, reversalDate, dto.reason);
-
       // A transfer is two records; reversing only one leg would create or destroy money.
-      if (original.linkedTransactionId) {
-        const linked = await manager.findOne(TransactionEntity, {
-          where: { id: original.linkedTransactionId, profileId },
+      const linked = original.linkedTransactionId
+        ? await manager.findOne(TransactionEntity, {
+            where: { id: original.linkedTransactionId, profileId, isReversed: false },
+            lock: { mode: 'pessimistic_write' },
+          })
+        : null;
+      const legs = linked ? [original, linked] : [original];
+
+      // Lock every touched account, then refuse if the reversal would overdraw one of them.
+      const splitAccounts = await manager.find(TransactionSplitSourceEntity, {
+        where: { transactionId: In(legs.map((t) => t.id)) },
+      });
+      const accountIds = [
+        ...new Set([...legs.map((t) => t.accountId), ...splitAccounts.map((s) => s.accountId)]),
+      ].sort();
+      const fundIds = [...new Set(legs.map((t) => t.fundId).filter((f): f is string => !!f))];
+      for (const accountId of accountIds) {
+        await manager.findOne(AccountEntity, {
+          where: { id: accountId, profileId },
           lock: { mode: 'pessimistic_write' },
         });
-        if (linked && !linked.isReversed) {
-          await this.writeReversal(manager, linked, reversalDate, dto.reason);
+      }
+      const before = await this.balancesOf(profileId, accountIds, fundIds, manager);
+
+      const reversalDate = dto.reversalDate ? new Date(dto.reversalDate) : new Date();
+      const savedReversal = await this.writeReversal(manager, original, reversalDate, dto.reason);
+      if (linked) {
+        await this.writeReversal(manager, linked, reversalDate, dto.reason);
+      }
+
+      const after = await this.balancesOf(profileId, accountIds, fundIds, manager);
+      for (const [key, value] of after) {
+        if (value < 0 && value < (before.get(key) ?? 0)) {
+          throw new BadRequestException(
+            `Insufficient balance to reverse this transaction: the money has already been spent (${key.split(':')[0]} would go to ${value}).`,
+          );
         }
       }
 
       return this.findOne(profileId, savedReversal.id, manager);
     });
+  }
+
+  /** Balances keyed `account:<id>` / `fund:<id>`, read inside the given transaction. */
+  private async balancesOf(
+    profileId: string,
+    accountIds: string[],
+    fundIds: string[],
+    manager: EntityManager,
+  ): Promise<Map<string, number>> {
+    const result = new Map<string, number>();
+    for (const id of accountIds) {
+      result.set(
+        `account:${id}`,
+        await this.ledgerService.getAccountBalance(profileId, id, manager),
+      );
+    }
+    for (const id of fundIds) {
+      result.set(`fund:${id}`, await this.ledgerService.getFundBalance(profileId, id, manager));
+    }
+    return result;
   }
 
   private async writeReversal(
@@ -611,20 +679,6 @@ export class TransactionsService {
         transaction.placeId = dto.placeId;
       } else {
         transaction.placeId = null;
-      }
-    }
-
-    if (dto.fundId !== undefined) {
-      if (dto.fundId) {
-        const fund = await this.fundRepository.findOne({
-          where: { id: dto.fundId, profileId },
-        });
-        if (!fund) {
-          throw new NotFoundException(`Fund with ID '${dto.fundId}' not found`);
-        }
-        transaction.fundId = dto.fundId;
-      } else {
-        transaction.fundId = null;
       }
     }
 

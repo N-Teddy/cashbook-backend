@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsNotEmpty, IsString } from 'class-validator';
+import { IsPassword } from '../../../common/decorators/is-password.decorator';
 
 export class ResetPasswordDto {
   @ApiProperty({
@@ -11,7 +12,6 @@ export class ResetPasswordDto {
   resetToken: string;
 
   @ApiProperty({ example: 'newPassword123' })
-  @IsString()
-  @IsNotEmpty()
+  @IsPassword()
   newPassword: string;
 }

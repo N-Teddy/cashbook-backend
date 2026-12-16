@@ -35,6 +35,9 @@ export class UserEntity extends BaseEntity {
   @Column({ name: 'token_version', type: 'integer', default: 0 })
   tokenVersion: number;
 
+  /** Not a column: the login session of the current request, set by JwtStrategy. */
+  sessionId?: string;
+
   @OneToMany(
     () => ProfileEntity,
     (profile) => profile.user,

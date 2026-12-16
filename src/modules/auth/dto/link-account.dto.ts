@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsEmail, IsNotEmpty, IsString, Length } from 'class-validator';
+import { IsPassword } from '../../../common/decorators/is-password.decorator';
 
 export class LinkAccountDto {
   @ApiProperty({ example: 'user@example.com' })
@@ -13,7 +14,6 @@ export class LinkAccountDto {
   code: string;
 
   @ApiProperty({ example: 'newPassword123', description: 'Password to associate with account' })
-  @IsString()
-  @IsNotEmpty()
+  @IsPassword()
   password: string;
 }

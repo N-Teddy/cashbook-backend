@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEnum, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsEnum, IsOptional, IsString, IsUrl, MaxLength, MinLength } from 'class-validator';
 import { PlaceType } from '../../../common/enums/place-type.enum';
 
 export class CreatePlaceDto {
@@ -25,7 +25,7 @@ export class CreatePlaceDto {
 
   @ApiPropertyOptional({ description: 'URL or path to place image' })
   @IsOptional()
-  @IsString()
+  @IsUrl({ protocols: ['https'], require_protocol: true })
   @MaxLength(500)
   image?: string;
 

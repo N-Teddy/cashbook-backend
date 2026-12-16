@@ -19,7 +19,7 @@ export class OtpService {
     private readonly configService: AppConfigService,
   ) {}
 
-  async generateAndSendOtp(email: string, type: OtpType): Promise<void> {
+  async generateAndSendOtp(email: string, type: OtpType, subject?: string): Promise<void> {
     const cleanEmail = email.toLowerCase().trim();
 
     const recentOtp = await this.otpRepository.findOne({
@@ -47,6 +47,7 @@ export class OtpService {
       email: cleanEmail,
       codeHash,
       type,
+      subject: subject ?? null,
       expiresAt,
       attemptsCount: 0,
       isUsed: false,
@@ -60,7 +61,7 @@ export class OtpService {
     });
   }
 
-  async verifyOtp(email: string, code: string, type: OtpType): Promise<boolean> {
+  async verifyOtp(email: string, code: string, type: OtpType, subject?: string): Promise<boolean> {
     const cleanEmail = email.toLowerCase().trim();
 
     const otp = await this.otpRepository.findOne({
@@ -68,6 +69,7 @@ export class OtpService {
         email: cleanEmail,
         type,
         isUsed: false,
+        ...(subject && { subject }),
       },
       order: { createdAt: 'DESC' },
     });

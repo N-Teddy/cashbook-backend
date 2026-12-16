@@ -4,6 +4,8 @@ import { EntityManager, Repository } from 'typeorm';
 import { DEFAULT_SYNC_STATUS } from '../../common/constants/sync-status.constants';
 import { SharedFundEntryType } from '../../common/enums/shared-fund-entry-type.enum';
 import { SharedFundStatus } from '../../common/enums/shared-fund-status.enum';
+import { AccountEntity } from '../../database/entities/account.entity';
+import { FundEntity } from '../../database/entities/fund.entity';
 import { PersonEntity } from '../../database/entities/person.entity';
 import { ProfileEntity } from '../../database/entities/profile.entity';
 import { SharedFundEntity } from '../../database/entities/shared-fund.entity';
@@ -13,6 +15,14 @@ import { PromoteContributorDto } from './dto/promote-contributor.dto';
 import { QuerySharedFundsDto } from './dto/query-shared-funds.dto';
 import { UpdateContributorNameDto } from './dto/update-contributor-name.dto';
 import { UpdateSharedFundDto } from './dto/update-shared-fund.dto';
+
+/** Closed and cancelled are final; cancel() has its own rules. */
+const ALLOWED_STATUS_CHANGES: Record<SharedFundStatus, SharedFundStatus[]> = {
+  [SharedFundStatus.DRAFT]: [SharedFundStatus.OPEN, SharedFundStatus.CANCELLED],
+  [SharedFundStatus.OPEN]: [SharedFundStatus.CLOSED, SharedFundStatus.CANCELLED],
+  [SharedFundStatus.CLOSED]: [],
+  [SharedFundStatus.CANCELLED]: [],
+};
 
 @Injectable()
 export class SharedFundsService {
@@ -60,6 +70,17 @@ export class SharedFundsService {
     sharedFund.totalRefunded = totalRefunded;
     sharedFund.currentBalance = Math.max(0, totalCollected - totalWithdrawn - totalRefunded);
     sharedFund.contributorCount = uniqueContributors.size;
+    // A contributor profile may belong to another user: expose only its public face.
+    for (const item of entries) {
+      const p = item.contributorProfile;
+      if (p) {
+        item.contributorProfile = {
+          id: p.id,
+          name: p.name,
+          avatarUrl: p.avatarUrl,
+        } as ProfileEntity;
+      }
+    }
     return sharedFund;
   }
 
@@ -130,6 +151,23 @@ export class SharedFundsService {
    * 1. `isRefundable` defaults to true, and once set is PERMANENTLY LOCKED.
    */
   async create(creatorProfileId: string, dto: CreateSharedFundDto): Promise<SharedFundEntity> {
+    const { manager } = this.sharedFundRepository;
+    if (
+      dto.defaultAccountId &&
+      !(await manager.exists(AccountEntity, {
+        where: { id: dto.defaultAccountId, profileId: creatorProfileId },
+      }))
+    ) {
+      throw new NotFoundException(`Account with ID '${dto.defaultAccountId}' not found`);
+    }
+    if (
+      dto.fundId &&
+      !(await manager.exists(FundEntity, {
+        where: { id: dto.fundId, profileId: creatorProfileId },
+      }))
+    ) {
+      throw new NotFoundException(`Fund with ID '${dto.fundId}' not found`);
+    }
     const sharedFund = this.sharedFundRepository.create({
       creatorProfileId,
       name: dto.name,
@@ -159,6 +197,16 @@ export class SharedFundsService {
     dto: UpdateSharedFundDto,
   ): Promise<SharedFundEntity> {
     const sharedFund = await this.findOne(creatorProfileId, id);
+
+    if (
+      dto.status !== undefined &&
+      dto.status !== sharedFund.status &&
+      !ALLOWED_STATUS_CHANGES[sharedFund.status].includes(dto.status)
+    ) {
+      throw new BadRequestException(
+        `A shared fund cannot go from '${sharedFund.status}' to '${dto.status}'.`,
+      );
+    }
 
     if (dto.status === SharedFundStatus.CLOSED && sharedFund.status !== SharedFundStatus.CLOSED) {
       const remainingBalance = sharedFund.currentBalance ?? 0;

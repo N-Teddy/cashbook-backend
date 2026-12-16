@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { AccountEntity } from '../../database/entities/account.entity';
 import { ProfileEntity } from '../../database/entities/profile.entity';
 import { TransactionEntity } from '../../database/entities/transaction.entity';
 import { UserEntity } from '../../database/entities/user.entity';
@@ -10,7 +11,7 @@ import { ProfilesService } from './profiles.service';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([ProfileEntity, UserEntity, TransactionEntity]),
+    TypeOrmModule.forFeature([ProfileEntity, UserEntity, TransactionEntity, AccountEntity]),
     AuthModule,
     UploadModule,
   ],

@@ -62,26 +62,30 @@ export class ResponseInterceptor<T>
         }
 
         if (this.isPaginatedResponsePayload(res)) {
-          const paginated = res as PaginatedResponsePayload<T>;
+          const { items, meta, ...extra } = res as PaginatedResponsePayload<T>;
           return {
+            ...extra,
             success: true,
             code: defaultDef.code,
             messageKey: defaultDef.messageKey,
             message: defaultDef.defaultMessage,
             notificationStyle: defaultDef.notificationStyle || 'success',
             silent: isGet,
-            data: paginated.items,
-            meta: paginated.meta,
+            data: items,
+            meta,
           };
         }
 
         if (this.isLegacyPaginatedPayload(res)) {
           const legacy = res as LegacyPaginatedPayload<unknown>;
+          // Keep companion fields (e.g. a statement's `account` header) next to data/meta.
+          const { data: _d, total: _t, page: _p, limit: _l, totalPages: _tp, ...extra } = legacy;
           const safeLimit = Math.max(1, legacy.limit || 20);
           const totalPages =
             legacy.totalPages ?? (safeLimit > 0 ? Math.ceil(legacy.total / safeLimit) : 1);
 
           return {
+            ...extra,
             success: true,
             code: defaultDef.code,
             messageKey: defaultDef.messageKey,

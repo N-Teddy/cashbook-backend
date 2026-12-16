@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsOptional, IsString, IsUrl, MaxLength, MinLength } from 'class-validator';
 
 export class CreatePersonDto {
   @ApiProperty({ description: 'Full name of the person', example: 'Jane Doe' })
@@ -13,7 +13,7 @@ export class CreatePersonDto {
     example: 'https://example.com/avatars/jane.png',
   })
   @IsOptional()
-  @IsString()
+  @IsUrl({ protocols: ['https'], require_protocol: true })
   @MaxLength(500)
   image?: string;
 
