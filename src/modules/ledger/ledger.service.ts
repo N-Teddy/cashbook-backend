@@ -215,6 +215,26 @@ export class LedgerService {
     return new Map([...net].map(([id, value]) => [id, value.toNumber()]));
   }
 
+  /**
+   * Cash in an account that no fund claims: account balance minus each fund's positive share of it.
+   * An overspent fund (negative share) does not free up cash for others.
+   */
+  async getUnassignedBalance(
+    profileId: string,
+    accountId: string,
+    manager?: EntityManager,
+  ): Promise<number> {
+    const [accountBalance, perFund] = await Promise.all([
+      this.getAccountBalance(profileId, accountId, manager),
+      this.fundNet(profileId, 'fund_id', { accountId }, manager),
+    ]);
+    const assigned = [...perFund.values()].reduce(
+      (sum, v) => (v.gt(0) ? sum.plus(v) : sum),
+      new Decimal(0),
+    );
+    return new Decimal(accountBalance).minus(assigned).toNumber();
+  }
+
   /** Net balance of a fund held inside one physical account. */
   async getFundBalanceInAccount(
     profileId: string,

@@ -72,7 +72,8 @@ export class CreateFundDto {
 
   @ApiPropertyOptional({
     example: '123e4567-e89b-12d3-a456-426614174001',
-    description: 'Source logical fund UUID to reallocate initial amount from',
+    description:
+      'Fund to take the initial amount from. Omit to use the account cash no fund holds.',
   })
   @IsUUID()
   @IsOptional()

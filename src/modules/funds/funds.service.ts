@@ -72,7 +72,7 @@ export class FundsService {
    * Business Rules:
    * 1. If it is the first logical fund, it automatically becomes default.
    * 2. Auto-swaps existing default fund if isDefault is specified as true.
-   * 3. Optional initial funding: If initialAmount > 0 is specified, transfers/allocates capital from sourceAccountId (and optional sourceFundId).
+   * 3. Optional initial funding: If initialAmount > 0 is specified, takes it from sourceFundId when given, otherwise from the unassigned cash of sourceAccountId.
    */
   async create(profileId: string, dto: CreateFundDto): Promise<FundEntity> {
     return this.fundRepository.manager.transaction(async (manager) => {
@@ -129,19 +129,8 @@ export class FundsService {
               `Source fund with ID '${dto.sourceFundId}' not found or is archived`,
             );
           }
-        } else {
-          // If no sourceFundId is specified, locate an existing default or active fund
-          sourceFund = await manager.findOne(FundEntity, {
-            where: { profileId, isDefault: true, archivedAt: IsNull() },
-          });
-          if (sourceFund && sourceFund.id === savedFund.id) {
-            const otherFunds = await manager.find(FundEntity, {
-              where: { profileId, archivedAt: IsNull() },
-              order: { createdAt: 'ASC' },
-            });
-            sourceFund = otherFunds.find((f) => f.id !== savedFund.id) || null;
-          }
         }
+        // No sourceFundId: the money comes from the account's unassigned cash, never from another fund.
 
         if (sourceFund) {
           const fundBalanceInSourceAccount = await this.ledgerService.getFundBalanceInAccount(
@@ -191,16 +180,19 @@ export class FundsService {
             { linkedTransactionId: savedInflow.id },
           );
         } else {
-          // First fund creation: verify physical account has sufficient balance
-          const sourceAccountBalance = await this.ledgerService.getAccountBalance(
+          await manager.findOne(AccountEntity, {
+            where: { id: sourceAccount.id, profileId },
+            lock: { mode: 'pessimistic_write' },
+          });
+          const unassigned = await this.ledgerService.getUnassignedBalance(
             profileId,
             sourceAccount.id,
             manager,
           );
 
-          if (sourceAccountBalance < dto.initialAmount) {
+          if (unassigned < dto.initialAmount) {
             throw new BadRequestException(
-              `Insufficient balance in source account '${sourceAccount.name}' (${sourceAccountBalance} ${sourceAccount.currency})`,
+              `Not enough unassigned cash in account '${sourceAccount.name}' (${unassigned} ${sourceAccount.currency} not held by any fund). Pass sourceFundId to fund it from an existing fund.`,
             );
           }
 

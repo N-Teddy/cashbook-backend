@@ -168,6 +168,16 @@ suite('LedgerService (Postgres)', () => {
     expect((await ledger.getFundBalances(profileId)).get(fundId)).toBe(800);
   });
 
+  it('unassigned cash is the account balance minus what funds hold there', async () => {
+    await tx({ type: TransactionType.INCOME, amount: 1000 });
+    // 400 of the account's cash is moved into the fund (net zero on the account).
+    await tx({ type: TransactionType.TRANSFER, amount: 400 });
+    await tx({ type: TransactionType.CONTRIBUTION, amount: 400, fundId });
+    expect(await ledger.getAccountBalance(profileId, accountA)).toBe(1000);
+    expect(await ledger.getUnassignedBalance(profileId, accountA)).toBe(600);
+    expect(await ledger.getUnassignedBalance(profileId, accountB)).toBe(0);
+  });
+
   describe('debts', () => {
     const withBob = async (data: Partial<TransactionEntity>) => {
       const saved = await tx(data);

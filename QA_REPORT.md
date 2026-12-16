@@ -199,5 +199,5 @@ All findings above were fixed except **L5**, which waits on the open question. E
 - **Invalid ids and values** that the database rejects (bad uuid, text too long, number out of range) now return 400 instead of 500.
 
 ### Noticed while fixing (not changed)
-- When a profile already has a fund, a new fund's `initialAmount` is always taken from the default fund. If that fund is empty, creation fails even when the account has unassigned cash.
+- ~~When a profile already has a fund, a new fund's `initialAmount` is always taken from the default fund.~~ **Fixed:** without `sourceFundId`, the amount now comes from the account's unassigned cash (balance minus what funds hold there). With `sourceFundId`, it comes from that fund.
 - Shared funds created before this fix may still point at another tenant's account or fund. New links are validated.
