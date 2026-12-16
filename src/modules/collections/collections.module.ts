@@ -4,8 +4,8 @@ import { CollectionEntity } from '../../database/entities/collection.entity';
 import { ProfileEntity } from '../../database/entities/profile.entity';
 import { TransactionEntity } from '../../database/entities/transaction.entity';
 import { LedgerModule } from '../ledger/ledger.module';
-import { CollectionsController } from './collections.controller';
-import { CollectionsService } from './collections.service';
+import { CollectionsController } from './controllers/collections.controller';
+import { CollectionsService } from './services/collections.service';
 
 @Module({
   imports: [

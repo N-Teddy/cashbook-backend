@@ -1,6 +1,6 @@
 import { Global, Module } from '@nestjs/common';
-import { CurrencyService } from './currency.service';
-import { ReferenceController } from './reference.controller';
+import { ReferenceController } from './controllers/reference.controller';
+import { CurrencyService } from './services/currency.service';
 
 @Global()
 @Module({

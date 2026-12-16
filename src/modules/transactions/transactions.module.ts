@@ -15,8 +15,13 @@ import {
 } from '../../database/entities';
 import { LedgerModule } from '../ledger/ledger.module';
 import { UploadModule } from '../upload';
-import { TransactionsController } from './transactions.controller';
-import { TransactionsService } from './transactions.service';
+import { TransactionAttachmentsController } from './controllers/transaction-attachments.controller';
+import { TransactionCorrectionsController } from './controllers/transaction-corrections.controller';
+import { TransactionsController } from './controllers/transactions.controller';
+import { TransactionMetadataService } from './services/transaction-metadata.service';
+import { TransactionQueryService } from './services/transaction-query.service';
+import { TransactionReversalService } from './services/transaction-reversal.service';
+import { TransactionsService } from './services/transactions.service';
 
 @Module({
   imports: [
@@ -36,8 +41,22 @@ import { TransactionsService } from './transactions.service';
     UploadModule,
     LedgerModule,
   ],
-  controllers: [TransactionsController],
-  providers: [TransactionsService],
-  exports: [TransactionsService],
+  controllers: [
+    TransactionsController,
+    TransactionCorrectionsController,
+    TransactionAttachmentsController,
+  ],
+  providers: [
+    TransactionQueryService,
+    TransactionsService,
+    TransactionReversalService,
+    TransactionMetadataService,
+  ],
+  exports: [
+    TransactionQueryService,
+    TransactionsService,
+    TransactionReversalService,
+    TransactionMetadataService,
+  ],
 })
 export class TransactionsModule {}

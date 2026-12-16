@@ -1,2 +1,2 @@
+export * from './services/upload.service';
 export * from './upload.module';
-export * from './upload.service';

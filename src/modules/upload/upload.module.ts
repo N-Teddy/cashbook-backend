@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AppConfigModule } from '../../common/config/config.module';
-import { UploadService } from './upload.service';
+import { UploadService } from './services/upload.service';
 
 @Module({
   imports: [AppConfigModule],

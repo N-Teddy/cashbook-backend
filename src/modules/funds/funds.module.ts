@@ -8,10 +8,13 @@ import {
   TransactionEntity,
 } from '../../database/entities';
 import { LedgerModule } from '../ledger/ledger.module';
-import { FundsController } from './funds.controller';
-import { FundsService } from './funds.service';
-import { FundsTransactionsController } from './funds-transactions.controller';
-import { FundsTransactionsService } from './funds-transactions.service';
+import { FundMovementsController } from './controllers/fund-movements.controller';
+import { FundStatementsController } from './controllers/fund-statements.controller';
+import { FundsController } from './controllers/funds.controller';
+import { FundReallocationService } from './services/fund-reallocation.service';
+import { FundStatementService } from './services/fund-statement.service';
+import { FundsService } from './services/funds.service';
+import { FundsTransactionsService } from './services/funds-transactions.service';
 
 @Module({
   imports: [
@@ -24,8 +27,13 @@ import { FundsTransactionsService } from './funds-transactions.service';
     ]),
     LedgerModule,
   ],
-  controllers: [FundsController, FundsTransactionsController],
-  providers: [FundsService, FundsTransactionsService],
-  exports: [FundsService, FundsTransactionsService],
+  controllers: [FundsController, FundMovementsController, FundStatementsController],
+  providers: [
+    FundsService,
+    FundsTransactionsService,
+    FundReallocationService,
+    FundStatementService,
+  ],
+  exports: [FundsService, FundsTransactionsService, FundReallocationService, FundStatementService],
 })
 export class FundsModule {}

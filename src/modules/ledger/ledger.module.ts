@@ -9,7 +9,7 @@ import {
   TransactionEntity,
   TransactionSplitSourceEntity,
 } from '../../database/entities';
-import { LedgerService } from './ledger.service';
+import { LedgerService } from './services/ledger.service';
 
 @Module({
   imports: [

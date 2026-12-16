@@ -4,10 +4,10 @@ import { AccountEntity } from '../../database/entities/account.entity';
 import { ProfileEntity } from '../../database/entities/profile.entity';
 import { TransactionEntity } from '../../database/entities/transaction.entity';
 import { LedgerModule } from '../ledger/ledger.module';
-import { AccountsController } from './accounts.controller';
-import { AccountsService } from './accounts.service';
-import { AccountsTransactionsController } from './accounts-transactions.controller';
-import { AccountsTransactionsService } from './accounts-transactions.service';
+import { AccountsController } from './controllers/accounts.controller';
+import { AccountsTransactionsController } from './controllers/accounts-transactions.controller';
+import { AccountsService } from './services/accounts.service';
+import { AccountsTransactionsService } from './services/accounts-transactions.service';
 
 @Module({
   imports: [

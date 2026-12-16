@@ -5,11 +5,15 @@ import { CategoryShareEntity } from '../../database/entities/category-share.enti
 import { ProfileEntity } from '../../database/entities/profile.entity';
 import { TagEntity } from '../../database/entities/tag.entity';
 import { TagShareEntity } from '../../database/entities/tag-share.entity';
-import { CategoriesController } from './categories.controller';
-import { CategoriesService } from './categories.service';
-import { CategoriesTagsSeederService } from './categories-tags-seeder.service';
-import { TagsController } from './tags.controller';
-import { TagsService } from './tags.service';
+import { CategoriesController } from './controllers/categories.controller';
+import { CategorySharingController } from './controllers/category-sharing.controller';
+import { TagSharingController } from './controllers/tag-sharing.controller';
+import { TagsController } from './controllers/tags.controller';
+import { CategoriesService } from './services/categories.service';
+import { CategoriesTagsSeederService } from './services/categories-tags-seeder.service';
+import { CategorySharingService } from './services/category-sharing.service';
+import { TagSharingService } from './services/tag-sharing.service';
+import { TagsService } from './services/tags.service';
 
 @Module({
   imports: [
@@ -21,8 +25,19 @@ import { TagsService } from './tags.service';
       ProfileEntity,
     ]),
   ],
-  controllers: [CategoriesController, TagsController],
-  providers: [CategoriesService, TagsService, CategoriesTagsSeederService],
-  exports: [CategoriesService, TagsService],
+  controllers: [
+    CategoriesController,
+    CategorySharingController,
+    TagsController,
+    TagSharingController,
+  ],
+  providers: [
+    CategoriesService,
+    CategorySharingService,
+    TagsService,
+    TagSharingService,
+    CategoriesTagsSeederService,
+  ],
+  exports: [CategoriesService, CategorySharingService, TagsService, TagSharingService],
 })
 export class CategoriesTagsModule {}

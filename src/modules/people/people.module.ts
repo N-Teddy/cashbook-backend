@@ -8,10 +8,10 @@ import {
 } from '../../database/entities';
 import { LedgerModule } from '../ledger/ledger.module';
 import { UploadModule } from '../upload';
-import { PeopleController } from './people.controller';
-import { PeopleService } from './people.service';
-import { PeopleTransactionsController } from './people-transactions.controller';
-import { PeopleTransactionsService } from './people-transactions.service';
+import { PeopleController } from './controllers/people.controller';
+import { PeopleTransactionsController } from './controllers/people-transactions.controller';
+import { PeopleService } from './services/people.service';
+import { PeopleTransactionsService } from './services/people-transactions.service';
 
 @Module({
   imports: [

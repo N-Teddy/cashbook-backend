@@ -5,10 +5,12 @@ import { PersonEntity } from '../../database/entities/person.entity';
 import { ProfileEntity } from '../../database/entities/profile.entity';
 import { SharedFundEntity } from '../../database/entities/shared-fund.entity';
 import { SharedFundContributionEntity } from '../../database/entities/shared-fund-contribution.entity';
-import { SharedFundsController } from './shared-funds.controller';
-import { SharedFundsService } from './shared-funds.service';
-import { SharedFundsTransactionsController } from './shared-funds-transactions.controller';
-import { SharedFundsTransactionsService } from './shared-funds-transactions.service';
+import { SharedFundContributorsController } from './controllers/shared-fund-contributors.controller';
+import { SharedFundsController } from './controllers/shared-funds.controller';
+import { SharedFundsTransactionsController } from './controllers/shared-funds-transactions.controller';
+import { SharedFundContributorsService } from './services/shared-fund-contributors.service';
+import { SharedFundsService } from './services/shared-funds.service';
+import { SharedFundsTransactionsService } from './services/shared-funds-transactions.service';
 
 @Module({
   imports: [
@@ -20,8 +22,12 @@ import { SharedFundsTransactionsService } from './shared-funds-transactions.serv
       AccountEntity,
     ]),
   ],
-  controllers: [SharedFundsController, SharedFundsTransactionsController],
-  providers: [SharedFundsService, SharedFundsTransactionsService],
-  exports: [SharedFundsService, SharedFundsTransactionsService],
+  controllers: [
+    SharedFundsController,
+    SharedFundContributorsController,
+    SharedFundsTransactionsController,
+  ],
+  providers: [SharedFundsService, SharedFundContributorsService, SharedFundsTransactionsService],
+  exports: [SharedFundsService, SharedFundContributorsService, SharedFundsTransactionsService],
 })
 export class SharedFundsModule {}

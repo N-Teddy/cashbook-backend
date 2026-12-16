@@ -6,8 +6,10 @@ import { TransactionEntity } from '../../database/entities/transaction.entity';
 import { UserEntity } from '../../database/entities/user.entity';
 import { AuthModule } from '../auth/auth.module';
 import { UploadModule } from '../upload';
-import { ProfilesController } from './profiles.controller';
-import { ProfilesService } from './profiles.service';
+import { ProfileSecurityController } from './controllers/profile-security.controller';
+import { ProfilesController } from './controllers/profiles.controller';
+import { ProfilePinService } from './services/profile-pin.service';
+import { ProfilesService } from './services/profiles.service';
 
 @Module({
   imports: [
@@ -15,8 +17,8 @@ import { ProfilesService } from './profiles.service';
     AuthModule,
     UploadModule,
   ],
-  controllers: [ProfilesController],
-  providers: [ProfilesService],
-  exports: [ProfilesService],
+  controllers: [ProfilesController, ProfileSecurityController],
+  providers: [ProfilesService, ProfilePinService],
+  exports: [ProfilesService, ProfilePinService],
 })
 export class ProfilesModule {}

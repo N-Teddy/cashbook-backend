@@ -3,8 +3,8 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { ProfileEntity } from '../../database/entities/profile.entity';
 import { TemplateEntity } from '../../database/entities/template.entity';
 import { TransactionsModule } from '../transactions/transactions.module';
-import { TemplatesController } from './templates.controller';
-import { TemplatesService } from './templates.service';
+import { TemplatesController } from './controllers/templates.controller';
+import { TemplatesService } from './services/templates.service';
 
 @Module({
   imports: [TypeOrmModule.forFeature([TemplateEntity, ProfileEntity]), TransactionsModule],

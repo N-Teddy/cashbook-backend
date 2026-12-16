@@ -5,8 +5,8 @@ import { ProfileEntity } from '../../database/entities/profile.entity';
 import { TransactionEntity } from '../../database/entities/transaction.entity';
 import { LedgerModule } from '../ledger/ledger.module';
 import { UploadModule } from '../upload';
-import { PlacesController } from './places.controller';
-import { PlacesService } from './places.service';
+import { PlacesController } from './controllers/places.controller';
+import { PlacesService } from './services/places.service';
 
 @Module({
   imports: [
