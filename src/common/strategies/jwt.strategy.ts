@@ -1,10 +1,12 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { DataSource } from 'typeorm';
 import { RefreshTokenEntity } from '../../database/entities/refresh-token.entity';
 import { UserEntity } from '../../database/entities/user.entity';
 import { AppConfigService } from '../config/config.service';
+import { ErrorCode } from '../constants/error-codes';
+import { UnauthorizedAppException } from '../exceptions/app.exception';
 
 export interface JwtPayload {
   sub: string;
@@ -34,7 +36,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   async validate(payload: JwtPayload): Promise<UserEntity> {
     // Strict: reset tokens share this secret and carry no `type`, so they must not pass.
     if (payload.type !== 'access') {
-      throw new UnauthorizedException('Invalid token type');
+      throw new UnauthorizedAppException(ErrorCode.AUTH_SESSION_INVALID);
     }
 
     const userRepository = this.dataSource.getRepository(UserEntity);
@@ -43,11 +45,11 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     });
 
     if (!user) {
-      throw new UnauthorizedException('User no longer exists');
+      throw new UnauthorizedAppException(ErrorCode.AUTH_SESSION_INVALID);
     }
 
     if (payload.tokenVersion !== undefined && user.tokenVersion !== payload.tokenVersion) {
-      throw new UnauthorizedException('Session expired or invalidated');
+      throw new UnauthorizedAppException(ErrorCode.AUTH_SESSION_INVALID);
     }
 
     if (payload.sid) {
@@ -55,7 +57,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       const live = await this.dataSource
         .getRepository(RefreshTokenEntity)
         .exists({ where: { userId: user.id, sessionId: payload.sid, isRevoked: false } });
-      if (!live) throw new UnauthorizedException('Session expired or invalidated');
+      if (!live) throw new UnauthorizedAppException(ErrorCode.AUTH_SESSION_INVALID);
       user.sessionId = payload.sid;
     }
 

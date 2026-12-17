@@ -10,8 +10,10 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { SuccessCode } from '../../../common/constants/success-codes';
 import { ActiveProfile } from '../../../common/decorators/active-profile.decorator';
 import { ProfileScoped } from '../../../common/decorators/profile-scoped.decorator';
+import { operationResult } from '../../../common/interfaces/operation-result';
 import { CreateTemplateDto } from '../dto/create-template.dto';
 import { ExecuteTemplateDto } from '../dto/execute-template.dto';
 import { QueryTemplatesDto } from '../dto/query-templates.dto';
@@ -27,8 +29,11 @@ export class TemplatesController {
   @Post()
   @ApiOperation({ summary: 'Create a new transaction template' })
   @ApiResponse({ status: 201, description: 'Template created successfully' })
-  create(@ActiveProfile() profileId: string, @Body() dto: CreateTemplateDto) {
-    return this.templatesService.create(profileId, dto);
+  async create(@ActiveProfile() profileId: string, @Body() dto: CreateTemplateDto) {
+    return operationResult(
+      await this.templatesService.create(profileId, dto),
+      SuccessCode.TEMPLATE_CREATED,
+    );
   }
 
   @Get()
@@ -46,28 +51,37 @@ export class TemplatesController {
 
   @Patch(':id')
   @ApiOperation({ summary: 'Update a template' })
-  update(
+  async update(
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateTemplateDto,
   ) {
-    return this.templatesService.update(profileId, id, dto);
+    return operationResult(
+      await this.templatesService.update(profileId, id, dto),
+      SuccessCode.TEMPLATE_UPDATED,
+    );
   }
 
   @Delete(':id')
   @ApiOperation({ summary: 'Archive a template' })
-  archive(@ActiveProfile() profileId: string, @Param('id', ParseUUIDPipe) id: string) {
-    return this.templatesService.archive(profileId, id);
+  async archive(@ActiveProfile() profileId: string, @Param('id', ParseUUIDPipe) id: string) {
+    return operationResult(
+      await this.templatesService.archive(profileId, id),
+      SuccessCode.TEMPLATE_ARCHIVED,
+    );
   }
 
   @Post(':id/execute')
   @ApiOperation({ summary: 'Execute a template to create a new transaction' })
   @ApiResponse({ status: 201, description: 'Transaction generated from template successfully' })
-  execute(
+  async execute(
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ExecuteTemplateDto,
   ) {
-    return this.templatesService.execute(profileId, id, dto);
+    return operationResult(
+      await this.templatesService.execute(profileId, id, dto),
+      SuccessCode.TEMPLATE_EXECUTED,
+    );
   }
 }

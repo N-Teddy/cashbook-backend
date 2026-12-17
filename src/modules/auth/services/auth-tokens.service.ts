@@ -4,8 +4,11 @@ import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import { LessThan, Repository } from 'typeorm';
 import { AppConfigService } from '../../../common/config/config.service';
-import { RESPONSE_CODES } from '../../../common/constants/response-codes';
-import { CustomErrorException } from '../../../common/exceptions/custom-error.exception';
+import { ErrorCode } from '../../../common/constants/error-codes';
+import {
+  NotFoundAppException,
+  UnauthorizedAppException,
+} from '../../../common/exceptions/app.exception';
 import { AuthTokens } from '../../../common/interfaces/auth.interface';
 import { parseDurationToMs } from '../../../common/utils/time.util';
 import { RefreshTokenEntity } from '../../../database/entities/refresh-token.entity';
@@ -29,9 +32,7 @@ export class AuthTokensService {
 
   async refreshToken(dto: RefreshTokenDto): Promise<AuthTokens> {
     if (!dto.refreshToken) {
-      throw new CustomErrorException(RESPONSE_CODES.UNAUTHORIZED, {
-        message: 'Refresh token missing.',
-      });
+      throw new UnauthorizedAppException(ErrorCode.AUTH_REFRESH_TOKEN_MISSING);
     }
 
     const tokenValue = dto.refreshToken;
@@ -42,15 +43,11 @@ export class AuthTokensService {
         algorithms: ['HS256'],
       });
     } catch {
-      throw new CustomErrorException(RESPONSE_CODES.TOKEN_EXPIRED, {
-        message: 'Invalid or expired refresh token.',
-      });
+      throw new UnauthorizedAppException(ErrorCode.AUTH_REFRESH_TOKEN_INVALID);
     }
 
     if (payload.type !== 'refresh') {
-      throw new CustomErrorException(RESPONSE_CODES.UNAUTHORIZED, {
-        message: 'Invalid token type for refresh.',
-      });
+      throw new UnauthorizedAppException(ErrorCode.AUTH_REFRESH_TOKEN_INVALID);
     }
 
     // Hash incoming refresh token with deterministic SHA-256 for O(1) indexed lookup
@@ -61,15 +58,11 @@ export class AuthTokensService {
     });
 
     if (!matchedRecord) {
-      throw new CustomErrorException(RESPONSE_CODES.TOKEN_EXPIRED, {
-        message: 'Invalid or expired refresh token.',
-      });
+      throw new UnauthorizedAppException(ErrorCode.AUTH_REFRESH_TOKEN_INVALID);
     }
 
     if (matchedRecord.expiresAt < new Date()) {
-      throw new CustomErrorException(RESPONSE_CODES.TOKEN_EXPIRED, {
-        message: 'Refresh token has expired.',
-      });
+      throw new UnauthorizedAppException(ErrorCode.AUTH_REFRESH_TOKEN_INVALID);
     }
 
     // Atomic claim: of several parallel refreshes with this token, exactly one wins.
@@ -86,37 +79,31 @@ export class AuthTokensService {
         // Reuse well after rotation: likely a stolen token. Revoke every session.
         await this.refreshTokenRepository.update({ userId: payload.sub }, { isRevoked: true });
         await this.userRepository.increment({ id: payload.sub }, 'tokenVersion', 1);
-        throw new CustomErrorException(RESPONSE_CODES.TOKEN_EXPIRED, {
-          message: 'Refresh token already used. All sessions revoked for security.',
-        });
+        throw new UnauthorizedAppException(ErrorCode.AUTH_REFRESH_TOKEN_REUSED);
       }
       // A parallel request from the same client just rotated it; that one carries the new tokens.
-      throw new CustomErrorException(RESPONSE_CODES.TOKEN_EXPIRED, {
-        message: 'Refresh token already rotated.',
-      });
+      throw new UnauthorizedAppException(ErrorCode.AUTH_REFRESH_TOKEN_INVALID);
     }
 
     const user = await this.userRepository.findOne({ where: { id: payload.sub } });
     if (!user) {
-      throw new CustomErrorException(RESPONSE_CODES.USER_NOT_FOUND);
+      throw new NotFoundAppException(ErrorCode.AUTH_USER_NOT_FOUND);
     }
 
     return await this.generateTokens(user, matchedRecord.sessionId ?? undefined);
   }
 
-  async logout(userId: string, sessionId?: string): Promise<{ message: string }> {
+  async logout(userId: string, sessionId?: string): Promise<void> {
     // Only this device's session. Tokens without a session id predate sessions: end them all.
     await this.refreshTokenRepository.update(
       sessionId ? { userId, sessionId } : { userId, isRevoked: false },
       { isRevoked: true },
     );
-    return { message: 'Logged out successfully.' };
   }
 
-  async logoutAll(userId: string): Promise<{ message: string }> {
+  async logoutAll(userId: string): Promise<void> {
     await this.refreshTokenRepository.update({ userId }, { isRevoked: true });
     await this.userRepository.increment({ id: userId }, 'tokenVersion', 1);
-    return { message: 'Logged out from all devices.' };
   }
 
   async generateTokens(

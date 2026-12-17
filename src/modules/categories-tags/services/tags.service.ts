@@ -1,12 +1,13 @@
-import {
-  BadRequestException,
-  ConflictException,
-  ForbiddenException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { ErrorCode } from '../../../common/constants/error-codes';
+import {
+  BadRequestAppException,
+  ConflictAppException,
+  ForbiddenAppException,
+  NotFoundAppException,
+} from '../../../common/exceptions/app.exception';
 import { generateSlug } from '../../../common/utils/slug.util';
 import { TagEntity } from '../../../database/entities/tag.entity';
 import { CreateTagDto } from '../dto/create-tag.dto';
@@ -48,14 +49,14 @@ export class TagsService {
     });
 
     if (!tag) {
-      throw new NotFoundException(`Tag with slug '${slug}' not found`);
+      throw new NotFoundAppException(ErrorCode.TAG_NOT_FOUND);
     }
 
     if (!tag.profileId || tag.profileId === profileId) {
       return tag;
     }
 
-    throw new NotFoundException(`Tag with slug '${slug}' not found`);
+    throw new NotFoundAppException(ErrorCode.TAG_NOT_FOUND);
   }
 
   /**
@@ -76,7 +77,7 @@ export class TagsService {
         existing.archivedAt = null;
         return this.tagRepository.save(existing);
       }
-      throw new ConflictException(`Tag with name '${dto.name}' already exists in your profile`);
+      throw new ConflictAppException(ErrorCode.TAG_ALREADY_EXISTS, { name: dto.name });
     }
 
     const tag = this.tagRepository.create({
@@ -94,12 +95,7 @@ export class TagsService {
    * System defaults are read-only.
    */
   async update(profileId: string, slug: string, dto: UpdateTagDto): Promise<TagEntity> {
-    const tag = await this.findOwnedOrThrow(
-      profileId,
-      slug,
-      'modify',
-      'System default tags are read-only and cannot be modified',
-    );
+    const tag = await this.findOwnedOrThrow(profileId, slug);
 
     if (dto.name !== undefined) tag.name = dto.name;
 
@@ -110,7 +106,7 @@ export class TagsService {
    * Archives a custom tag. Hidden from pickers but preserved for historical transactions.
    */
   async archive(profileId: string, slug: string): Promise<TagEntity> {
-    const tag = await this.findOwnedOrThrow(profileId, slug, 'archive');
+    const tag = await this.findOwnedOrThrow(profileId, slug);
 
     tag.archivedAt = new Date();
     return this.tagRepository.save(tag);
@@ -120,7 +116,7 @@ export class TagsService {
    * Unarchives a custom tag.
    */
   async unarchive(profileId: string, slug: string): Promise<TagEntity> {
-    const tag = await this.findOwnedOrThrow(profileId, slug, 'unarchive');
+    const tag = await this.findOwnedOrThrow(profileId, slug);
 
     tag.archivedAt = null;
     return this.tagRepository.save(tag);
@@ -129,8 +125,8 @@ export class TagsService {
   /**
    * Soft deletes a custom tag.
    */
-  async delete(profileId: string, slug: string): Promise<{ message: string }> {
-    const tag = await this.findOwnedOrThrow(profileId, slug, 'delete');
+  async delete(profileId: string, slug: string): Promise<void> {
+    const tag = await this.findOwnedOrThrow(profileId, slug);
 
     // Archived/reversed rows count too: deleting would orphan their history.
     const used = await this.tagRepository.query(
@@ -138,31 +134,23 @@ export class TagsService {
       [slug],
     );
     if (used.length > 0) {
-      throw new BadRequestException(
-        `Tag '${tag.name}' is used by existing transactions and cannot be deleted. Archive it instead.`,
-      );
+      throw new BadRequestAppException(ErrorCode.TAG_IN_USE, { name: tag.name });
     }
 
     await this.tagRepository.softDelete(slug);
-    return { message: 'Tag deleted successfully' };
   }
 
   /** Loads a tag the active profile owns, or throws the same 404/403 every write endpoint used before. */
-  private async findOwnedOrThrow(
-    profileId: string,
-    slug: string,
-    verb: 'modify' | 'archive' | 'unarchive' | 'delete',
-    systemMessage = `System default tags cannot be ${verb}d`,
-  ): Promise<TagEntity> {
+  private async findOwnedOrThrow(profileId: string, slug: string): Promise<TagEntity> {
     const tag = await this.tagRepository.findOne({ where: { slug } });
     if (!tag) {
-      throw new NotFoundException(`Tag with slug '${slug}' not found`);
+      throw new NotFoundAppException(ErrorCode.TAG_NOT_FOUND);
     }
     if (!tag.profileId) {
-      throw new ForbiddenException(systemMessage);
+      throw new ForbiddenAppException(ErrorCode.TAG_SYSTEM_READ_ONLY);
     }
     if (tag.profileId !== profileId) {
-      throw new ForbiddenException(`You can only ${verb} tags owned by your active profile`);
+      throw new ForbiddenAppException(ErrorCode.TAG_NOT_OWNED);
     }
     return tag;
   }

@@ -1,7 +1,11 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
 import { AppConfigModule } from './common/config/config.module';
 import { envValidationSchema } from './common/config/env.validation';
+import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
+import { I18nModule } from './common/i18n/i18n.module';
+import { ResponseInterceptor } from './common/interceptors/response.interceptor';
 import { DatabaseModule } from './database/database.module';
 import { AccountsModule } from './modules/accounts/accounts.module';
 import { AuthModule } from './modules/auth/auth.module';
@@ -30,6 +34,7 @@ import { UploadModule } from './modules/upload/upload.module';
       validationSchema: envValidationSchema,
     }),
     AppConfigModule,
+    I18nModule,
     DatabaseModule,
     HealthModule,
     AuthModule,
@@ -49,6 +54,10 @@ import { UploadModule } from './modules/upload/upload.module';
     TemplatesModule,
     LedgerModule,
     ReferenceModule,
+  ],
+  providers: [
+    { provide: APP_FILTER, useClass: GlobalExceptionFilter },
+    { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },
   ],
 })
 export class AppModule {}

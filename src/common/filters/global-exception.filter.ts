@@ -4,168 +4,106 @@ import {
   ExceptionFilter,
   HttpException,
   HttpStatus,
+  Injectable,
   Logger,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { QueryFailedError } from 'typeorm';
-import { ErrorDefinition, RESPONSE_CODES } from '../constants/response-codes';
-import { CustomErrorException } from '../exceptions/custom-error.exception';
-import { ErrorResponse } from '../interfaces/response.interface';
+import { ErrorCode } from '../constants/error-codes';
+import { AppException } from '../exceptions/app.exception';
+import { I18nService, TranslationParams } from '../i18n/i18n.service';
+import { ApiErrorResponse } from '../interfaces/response.interface';
 
-const BAD_INPUT_PG_CODES: Record<string, string> = {
-  '22P02': 'Invalid identifier or value format.',
-  '22001': 'A text value is longer than allowed.',
-  '22003': 'A numeric value is out of range.',
-  '22007': 'Invalid date value.',
-  '22008': 'Date value out of range.',
-};
-const pgCode = (e: QueryFailedError) => String((e.driverError as { code?: string })?.code ?? '');
-
-interface ExceptionResponseBody {
-  code?: number | string;
-  message?: string | string[];
-  details?: unknown;
+export interface AppError {
+  status: number;
+  errorCode: ErrorCode;
+  params?: TranslationParams;
+  details?: Record<string, unknown>;
 }
 
+/** Codes for errors Nest or a library threw without one of ours. */
+const CODE_BY_STATUS: Partial<Record<number, ErrorCode>> = {
+  [HttpStatus.BAD_REQUEST]: ErrorCode.BAD_REQUEST,
+  [HttpStatus.UNAUTHORIZED]: ErrorCode.UNAUTHORIZED,
+  [HttpStatus.FORBIDDEN]: ErrorCode.FORBIDDEN,
+  [HttpStatus.NOT_FOUND]: ErrorCode.NOT_FOUND,
+  [HttpStatus.CONFLICT]: ErrorCode.CONFLICT,
+  [HttpStatus.PAYLOAD_TOO_LARGE]: ErrorCode.PAYLOAD_TOO_LARGE,
+  [HttpStatus.TOO_MANY_REQUESTS]: ErrorCode.TOO_MANY_REQUESTS,
+  [HttpStatus.SERVICE_UNAVAILABLE]: ErrorCode.SERVICE_UNAVAILABLE,
+};
+
+/** Postgres rejects input the DTOs let through (bad uuid, too long, out of range, bad date). */
+const PG_BAD_INPUT = new Set(['22P02', '22001', '22003', '22007', '22008']);
+const PG_UNIQUE_VIOLATION = '23505';
+
+export function toAppError(exception: unknown): AppError {
+  if (exception instanceof AppException) {
+    const { errorCode, params, details } = exception;
+    return { status: exception.getStatus(), errorCode, params, details };
+  }
+  if (exception instanceof HttpException) {
+    const status = exception.getStatus();
+    const body = exception.getResponse();
+    const message =
+      typeof body === 'object' && body !== null
+        ? (body as { message?: unknown }).message
+        : undefined;
+    // ValidationPipe: the field errors stay in details, the headline is translated.
+    if (status === HttpStatus.BAD_REQUEST && Array.isArray(message)) {
+      return { status, errorCode: ErrorCode.VALIDATION_FAILED, details: { fields: message } };
+    }
+    const fallback = status < 500 ? ErrorCode.BAD_REQUEST : ErrorCode.INTERNAL_SERVER_ERROR;
+    return { status, errorCode: CODE_BY_STATUS[status] ?? fallback };
+  }
+  if (exception instanceof QueryFailedError) {
+    const code = String((exception.driverError as { code?: string })?.code ?? '');
+    if (PG_BAD_INPUT.has(code)) return { status: 400, errorCode: ErrorCode.BAD_REQUEST };
+    if (code === PG_UNIQUE_VIOLATION) return { status: 409, errorCode: ErrorCode.CONFLICT };
+  }
+  return { status: 500, errorCode: ErrorCode.INTERNAL_SERVER_ERROR };
+}
+
+@Injectable()
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
-  private readonly logger = new Logger(GlobalExceptionFilter.name);
+  private readonly logger = new Logger('Exceptions');
+
+  // NODE_ENV read directly: AppConfigService pulls ESM-only @nestjs/config, which Jest cannot load.
+  private readonly isProduction = process.env.NODE_ENV === 'production';
+
+  constructor(private readonly i18n: I18nService) {}
 
   catch(exception: unknown, host: ArgumentsHost) {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
+    const { status, errorCode, params, details } = toAppError(exception);
+    const stack = exception instanceof Error ? exception.stack : undefined;
+    // Code, route and stack only: messages can hold personal data.
+    const where = `${errorCode} ${request.method} ${request.path} ${status}`;
 
-    let status = HttpStatus.INTERNAL_SERVER_ERROR;
-    let errorDef: ErrorDefinition = RESPONSE_CODES.UNKNOWN_EXCEPTION;
-    let details: unknown = null;
-    let hint: string | undefined;
-    let retryAfter: number | undefined;
-
-    if (exception instanceof Error && exception.message?.includes('Too Many Requests')) {
-      status = HttpStatus.TOO_MANY_REQUESTS;
-      errorDef = RESPONSE_CODES.TOO_MANY_REQUESTS;
-      hint = 'You are sending requests too quickly. Please wait a moment before trying again.';
-      retryAfter = 60;
-    } else if (exception instanceof CustomErrorException) {
-      status = exception.getStatus();
-      errorDef = exception.errorDef || RESPONSE_CODES.UNKNOWN_EXCEPTION;
-      details = exception.details || null;
-    } else if (exception instanceof HttpException) {
-      status = exception.getStatus();
-      const exceptionResponse = exception.getResponse();
-
-      if (this.isExceptionResponseBody(exceptionResponse)) {
-        const res = exceptionResponse;
-        const mappedCode = res.code || this.mapHttpStatusToCode(status).code;
-        const mappedDef = this.resolveCode(
-          typeof mappedCode === 'number' ? mappedCode : parseInt(mappedCode, 10),
-        );
-        errorDef = mappedDef;
-
-        if (Array.isArray(res.message)) {
-          details = res.message;
-          errorDef = {
-            ...mappedDef,
-            defaultMessage: res.message[0] || mappedDef.defaultMessage,
-            messageKey: `error.http_${status}`,
-          };
-        } else if (res.details) {
-          details = res.details;
-        } else if (
-          typeof res.message === 'string' &&
-          mappedDef.code === this.mapHttpStatusToCode(status).code
-        ) {
-          errorDef = {
-            ...mappedDef,
-            defaultMessage:
-              status === HttpStatus.TOO_MANY_REQUESTS
-                ? RESPONSE_CODES.TOO_MANY_REQUESTS.defaultMessage
-                : res.message,
-            messageKey: `error.http_${status}`,
-          };
-        }
-      } else {
-        const mappedCode = this.mapHttpStatusToCode(status);
-        errorDef = {
-          ...mappedCode,
-          defaultMessage:
-            status === HttpStatus.TOO_MANY_REQUESTS
-              ? RESPONSE_CODES.TOO_MANY_REQUESTS.defaultMessage
-              : exception.message,
-          messageKey: `error.http_${status}`,
-        };
+    let body = details;
+    if (status >= 500) {
+      this.logger.error(where, stack);
+      if (!this.isProduction && exception instanceof Error) {
+        body = { ...details, debug: exception.message };
       }
-    } else if (exception instanceof QueryFailedError && BAD_INPUT_PG_CODES[pgCode(exception)]) {
-      // Input the DTOs let through but Postgres rejects (bad uuid, too long, out of range) is a 400.
-      status = HttpStatus.BAD_REQUEST;
-      errorDef = {
-        ...RESPONSE_CODES.BAD_REQUEST,
-        defaultMessage: BAD_INPUT_PG_CODES[pgCode(exception)],
-        messageKey: 'error.http_400',
-      };
-    } else if (exception instanceof Error) {
-      const isProduction = process.env.NODE_ENV === 'production';
-      errorDef = {
-        ...RESPONSE_CODES.UNKNOWN_EXCEPTION,
-        defaultMessage: isProduction
-          ? RESPONSE_CODES.UNKNOWN_EXCEPTION.defaultMessage
-          : exception.message || RESPONSE_CODES.UNKNOWN_EXCEPTION.defaultMessage,
-      };
+    } else {
+      this.logger.warn(where);
     }
 
-    const payload: ErrorResponse = {
+    const payload: ApiErrorResponse = {
       success: false,
-      error: {
-        code: errorDef.code,
-        message: errorDef.defaultMessage,
-        messageKey: errorDef.messageKey,
-        severity: errorDef.severity || 'ERROR',
-        notificationStyle: errorDef.notificationStyle || 'error',
-        details,
-        hint,
-        retryAfter,
-        timestamp: new Date().toISOString(),
-        path: request.url,
-      },
+      statusCode: status,
+      errorCode,
+      message: this.i18n.t(errorCode, this.i18n.langOf(request), params),
+      ...(body ? { details: body } : {}),
+      path: request.path,
+      timestamp: new Date().toISOString(),
     };
 
-    if (status === HttpStatus.TOO_MANY_REQUESTS) {
-      response.setHeader('Retry-After', String(retryAfter ?? 60));
-    }
-
-    this.logger.error(
-      `${request.method} ${request.path} ${status} - ${errorDef.defaultMessage}`,
-      exception instanceof Error ? exception.stack : undefined,
-    );
-
+    if (status === HttpStatus.TOO_MANY_REQUESTS) response.setHeader('Retry-After', '60');
     response.status(status).json(payload);
-  }
-
-  private isExceptionResponseBody(response: unknown): response is ExceptionResponseBody {
-    return (
-      typeof response === 'object' &&
-      response !== null &&
-      ('code' in response || 'message' in response || 'details' in response)
-    );
-  }
-
-  private mapHttpStatusToCode(status: number): ErrorDefinition {
-    const map: Record<number, ErrorDefinition> = {
-      [HttpStatus.BAD_REQUEST]: RESPONSE_CODES.BAD_REQUEST,
-      [HttpStatus.UNAUTHORIZED]: RESPONSE_CODES.UNAUTHORIZED,
-      [HttpStatus.FORBIDDEN]: RESPONSE_CODES.FORBIDDEN_ACCESS,
-      [HttpStatus.NOT_FOUND]: RESPONSE_CODES.NOT_FOUND,
-      [HttpStatus.CONFLICT]: RESPONSE_CODES.CONFLICT,
-      [HttpStatus.TOO_MANY_REQUESTS]: RESPONSE_CODES.TOO_MANY_REQUESTS,
-      [HttpStatus.INTERNAL_SERVER_ERROR]: RESPONSE_CODES.INTERNAL_SERVER_ERROR,
-    };
-    return map[status] || RESPONSE_CODES.UNKNOWN_EXCEPTION;
-  }
-
-  private resolveCode(code: number | string): ErrorDefinition {
-    const numericCode = typeof code === 'string' ? parseInt(code, 10) : code;
-    const entry = Object.values(RESPONSE_CODES).find((e) => e.code === numericCode);
-    return entry || RESPONSE_CODES.UNKNOWN_EXCEPTION;
   }
 }

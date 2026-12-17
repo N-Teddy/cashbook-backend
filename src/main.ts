@@ -12,8 +12,6 @@ import helmet from 'helmet';
 
 import { AppModule } from './app.module';
 import { AppConfigService } from './common/config/config.service';
-import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
-import { ResponseInterceptor } from './common/interceptors/response.interceptor';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -21,11 +19,7 @@ async function bootstrap() {
   // Cookie Parser Middleware
   app.use(cookieParser());
 
-  // Global Exception Filter
-  app.useGlobalFilters(new GlobalExceptionFilter());
-
-  // Global Response Interceptor
-  app.useGlobalInterceptors(new ResponseInterceptor());
+  // Exception filter and response interceptor are registered in AppModule (they need DI).
 
   const configService = app.get(AppConfigService);
 

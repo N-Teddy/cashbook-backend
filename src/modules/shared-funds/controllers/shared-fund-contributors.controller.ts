@@ -9,8 +9,10 @@ import {
   Post,
 } from '@nestjs/common';
 import { ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { SuccessCode } from '../../../common/constants/success-codes';
 import { ActiveProfile } from '../../../common/decorators/active-profile.decorator';
 import { ProfileScoped } from '../../../common/decorators/profile-scoped.decorator';
+import { OperationResult, operationResult } from '../../../common/interfaces/operation-result';
 import { PromoteContributorDto } from '../dto/promote-contributor.dto';
 import { UpdateContributorNameDto } from '../dto/update-contributor-name.dto';
 import { SharedFundContributorsService } from '../services/shared-fund-contributors.service';
@@ -31,8 +33,11 @@ export class SharedFundContributorsController {
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateContributorNameDto,
-  ): Promise<{ message: string; updatedCount: number }> {
-    return this.sharedFundContributorsService.updateContributorName(profileId, id, dto);
+  ): Promise<OperationResult<{ updatedCount: number }>> {
+    return operationResult(
+      await this.sharedFundContributorsService.updateContributorName(profileId, id, dto),
+      SuccessCode.SHARED_FUND_CONTRIBUTOR_RENAMED,
+    );
   }
 
   @Post(':id/promote-contributor')
@@ -44,7 +49,10 @@ export class SharedFundContributorsController {
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: PromoteContributorDto,
-  ): Promise<{ message: string; promotedCount: number }> {
-    return this.sharedFundContributorsService.promoteContributor(profileId, id, dto);
+  ): Promise<OperationResult<{ promotedCount: number }>> {
+    return operationResult(
+      await this.sharedFundContributorsService.promoteContributor(profileId, id, dto),
+      SuccessCode.SHARED_FUND_CONTRIBUTOR_PROMOTED,
+    );
   }
 }

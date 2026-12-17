@@ -1,8 +1,10 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import Decimal from 'decimal.js';
 import { EntityManager, In, Repository } from 'typeorm';
+import { ErrorCode } from '../../../common/constants/error-codes';
 import { TransactionType } from '../../../common/enums/transaction-type.enum';
+import { NotFoundAppException } from '../../../common/exceptions/app.exception';
 import {
   AccountEntity,
   CollectionEntity,
@@ -349,7 +351,7 @@ export class LedgerService {
     });
 
     if (!person) {
-      throw new NotFoundException(`Person with ID '${personId}' not found`);
+      throw new NotFoundAppException(ErrorCode.PERSON_NOT_FOUND);
     }
 
     const zero = new Decimal(0);
@@ -437,7 +439,7 @@ export class LedgerService {
     ).findOne({ where: { id: collectionId, profileId } });
 
     if (!collection) {
-      throw new NotFoundException(`Collection with ID '${collectionId}' not found`);
+      throw new NotFoundAppException(ErrorCode.COLLECTION_NOT_FOUND);
     }
 
     return {
@@ -456,7 +458,7 @@ export class LedgerService {
     });
 
     if (!place) {
-      throw new NotFoundException(`Place with ID '${placeId}' not found`);
+      throw new NotFoundAppException(ErrorCode.PLACE_NOT_FOUND);
     }
 
     return {

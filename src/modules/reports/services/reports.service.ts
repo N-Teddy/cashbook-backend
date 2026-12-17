@@ -1,7 +1,9 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { ErrorCode } from '../../../common/constants/error-codes';
 import { TransactionType } from '../../../common/enums/transaction-type.enum';
+import { BadRequestAppException } from '../../../common/exceptions/app.exception';
 import { endDateExclusive } from '../../../common/utils/time.util';
 import { TransactionEntity } from '../../../database/entities/transaction.entity';
 import { cashFlowScope } from '../../ledger/cash-flow-scope';
@@ -28,7 +30,7 @@ export class ReportsService {
       .andWhere(cashFlowScope('tx'));
 
     if (query.startDate && query.endDate && new Date(query.startDate) > new Date(query.endDate)) {
-      throw new BadRequestException('startDate must be on or before endDate.');
+      throw new BadRequestAppException(ErrorCode.REPORT_START_AFTER_END);
     }
 
     if (query.startDate) {

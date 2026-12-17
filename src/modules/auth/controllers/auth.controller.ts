@@ -2,10 +2,12 @@ import { Body, Controller, Get, HttpCode, HttpStatus, Post, Res, UseGuards } fro
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { AppConfigService } from '../../../common/config/config.service';
+import { SuccessCode } from '../../../common/constants/success-codes';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { Public } from '../../../common/decorators/public.decorator';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { AuthResponse } from '../../../common/interfaces/auth.interface';
+import { OperationResult, operationResult } from '../../../common/interfaces/operation-result';
 import { UserEntity } from '../../../database/entities/user.entity';
 import { setAuthCookies } from '../auth-cookies.util';
 import { GoogleAuthDto } from '../dto/google-auth.dto';
@@ -28,8 +30,14 @@ export class AuthController {
   @Post('register')
   @ApiOperation({ summary: 'Register a new user with Email & Password' })
   @ApiResponse({ status: 201, description: 'Registration initiated. OTP sent to email.' })
-  async register(@Body() dto: RegisterDto): Promise<AuthResponse> {
-    return this.authService.register(dto);
+  async register(@Body() dto: RegisterDto): Promise<OperationResult<AuthResponse>> {
+    const result = await this.authService.register(dto);
+    // An existing Google account gets an account-linking code instead of a new account.
+    const linking = result.user.providers.includes('google');
+    return operationResult(
+      result,
+      linking ? SuccessCode.AUTH_OTP_SENT : SuccessCode.AUTH_REGISTERED,
+    );
   }
 
   @Public()
@@ -40,10 +48,14 @@ export class AuthController {
   async login(
     @Body() dto: LoginDto,
     @Res({ passthrough: true }) res: Response,
-  ): Promise<AuthResponse> {
+  ): Promise<OperationResult<AuthResponse>> {
     const result = await this.authService.login(dto);
     setAuthCookies(res, this.configService, result.tokens);
-    return result;
+    // Unverified email: no session yet, a verification code was sent.
+    return operationResult(
+      result,
+      result.requiresOtp ? SuccessCode.AUTH_OTP_SENT : SuccessCode.AUTH_LOGIN,
+    );
   }
 
   @Public()
@@ -54,10 +66,10 @@ export class AuthController {
   async googleAuth(
     @Body() dto: GoogleAuthDto,
     @Res({ passthrough: true }) res: Response,
-  ): Promise<AuthResponse> {
+  ): Promise<OperationResult<AuthResponse>> {
     const result = await this.authService.googleAuth(dto);
     setAuthCookies(res, this.configService, result.tokens);
-    return result;
+    return operationResult(result, SuccessCode.AUTH_LOGIN);
   }
 
   @Public()
@@ -68,10 +80,10 @@ export class AuthController {
   async verifyEmail(
     @Body() dto: VerifyOtpDto,
     @Res({ passthrough: true }) res: Response,
-  ): Promise<AuthResponse> {
+  ): Promise<OperationResult<AuthResponse>> {
     const result = await this.authService.verifyEmail(dto);
     setAuthCookies(res, this.configService, result.tokens);
-    return result;
+    return operationResult(result, SuccessCode.AUTH_EMAIL_VERIFIED);
   }
 
   @Public()
@@ -79,8 +91,9 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Resend OTP verification code' })
   @ApiResponse({ status: 200, description: 'New OTP code sent.' })
-  async resendOtp(@Body() dto: ResendOtpDto): Promise<{ message: string }> {
-    return this.authService.resendOtp(dto);
+  async resendOtp(@Body() dto: ResendOtpDto): Promise<OperationResult<null>> {
+    await this.authService.resendOtp(dto);
+    return operationResult(null, SuccessCode.AUTH_OTP_SENT);
   }
 
   @Get('me')

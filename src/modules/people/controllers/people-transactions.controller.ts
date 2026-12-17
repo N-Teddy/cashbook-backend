@@ -10,8 +10,10 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { SuccessCode } from '../../../common/constants/success-codes';
 import { ActiveProfile } from '../../../common/decorators/active-profile.decorator';
 import { ProfileScoped } from '../../../common/decorators/profile-scoped.decorator';
+import { OperationResult, operationResult } from '../../../common/interfaces/operation-result';
 import { TransactionEntity } from '../../../database/entities';
 import { QueryTransactionsDto } from '../../transactions/dto';
 import {
@@ -38,8 +40,11 @@ export class PeopleTransactionsController {
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) personId: string,
     @Body() dto: LendMoneyDto,
-  ): Promise<TransactionEntity> {
-    return this.peopleTransactionsService.lend(profileId, personId, dto);
+  ): Promise<OperationResult<TransactionEntity>> {
+    return operationResult(
+      await this.peopleTransactionsService.lend(profileId, personId, dto),
+      SuccessCode.PERSON_LOAN_RECORDED,
+    );
   }
 
   @Post(':id/borrow')
@@ -51,8 +56,11 @@ export class PeopleTransactionsController {
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) personId: string,
     @Body() dto: BorrowMoneyDto,
-  ): Promise<TransactionEntity> {
-    return this.peopleTransactionsService.borrow(profileId, personId, dto);
+  ): Promise<OperationResult<TransactionEntity>> {
+    return operationResult(
+      await this.peopleTransactionsService.borrow(profileId, personId, dto),
+      SuccessCode.PERSON_BORROWING_RECORDED,
+    );
   }
 
   @Post(':id/repay')
@@ -64,8 +72,11 @@ export class PeopleTransactionsController {
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) personId: string,
     @Body() dto: RecordRepaymentDto,
-  ): Promise<TransactionEntity> {
-    return this.peopleTransactionsService.repay(profileId, personId, dto);
+  ): Promise<OperationResult<TransactionEntity>> {
+    return operationResult(
+      await this.peopleTransactionsService.repay(profileId, personId, dto),
+      SuccessCode.PERSON_REPAYMENT_RECORDED,
+    );
   }
 
   @Post(':id/gift')
@@ -77,8 +88,11 @@ export class PeopleTransactionsController {
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) personId: string,
     @Body() dto: RecordGiftDto,
-  ): Promise<TransactionEntity> {
-    return this.peopleTransactionsService.gift(profileId, personId, dto);
+  ): Promise<OperationResult<TransactionEntity>> {
+    return operationResult(
+      await this.peopleTransactionsService.gift(profileId, personId, dto),
+      SuccessCode.PERSON_GIFT_RECORDED,
+    );
   }
 
   @Post(':id/write-off')
@@ -90,8 +104,11 @@ export class PeopleTransactionsController {
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) personId: string,
     @Body() dto: WriteOffDebtDto,
-  ): Promise<TransactionEntity> {
-    return this.peopleTransactionsService.writeOff(profileId, personId, dto);
+  ): Promise<OperationResult<TransactionEntity>> {
+    return operationResult(
+      await this.peopleTransactionsService.writeOff(profileId, personId, dto),
+      SuccessCode.PERSON_DEBT_WRITTEN_OFF,
+    );
   }
 
   @Get(':id/transactions')

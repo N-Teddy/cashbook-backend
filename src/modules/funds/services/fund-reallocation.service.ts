@@ -1,7 +1,9 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import Decimal from 'decimal.js';
 import { IsNull, Repository } from 'typeorm';
+import { ErrorCode } from '../../../common/constants/error-codes';
+import { BadRequestAppException } from '../../../common/exceptions/app.exception';
 import { AccountEntity, FundEntity } from '../../../database/entities';
 import { LedgerService } from '../../ledger/services/ledger.service';
 import { FundTransferDto } from '../dto/fund-transfer.dto';
@@ -28,16 +30,16 @@ export class FundReallocationService {
     profileId: string,
     sourceFundId: string,
     dto: FundTransferDto,
-  ): Promise<{ message: string; sourceFundId: string; targetFundId: string; amount: number }> {
+  ): Promise<{ sourceFundId: string; targetFundId: string; amount: number }> {
     if (sourceFundId === dto.targetFundId) {
-      throw new BadRequestException('Source fund and target fund must be different.');
+      throw new BadRequestAppException(ErrorCode.FUND_TRANSFER_SAME_FUND);
     }
 
     const sourceFund = await this.fundsService.findOne(profileId, sourceFundId);
     const targetFund = await this.fundsService.findOne(profileId, dto.targetFundId);
 
     if (sourceFund.archivedAt || targetFund.archivedAt) {
-      throw new BadRequestException('Cannot transfer funds involving archived logical funds.');
+      throw new BadRequestAppException(ErrorCode.FUND_TRANSFER_ARCHIVED);
     }
 
     // One DB transaction: if any step fails, none of the per-account moves commit.
@@ -48,9 +50,10 @@ export class FundReallocationService {
         manager,
       );
       if (sourceBalance < dto.amount) {
-        throw new BadRequestException(
-          `Insufficient fund balance for transfer. Available: ${sourceBalance.toFixed(2)}, Requested: ${dto.amount.toFixed(2)}`,
-        );
+        throw new BadRequestAppException(ErrorCode.FUND_INSUFFICIENT_BALANCE, {
+          available: sourceBalance.toFixed(2),
+          requested: dto.amount.toFixed(2),
+        });
       }
 
       const accounts = await manager.find(AccountEntity, {
@@ -88,13 +91,12 @@ export class FundReallocationService {
       }
 
       if (remaining.gt(0)) {
-        throw new BadRequestException(
-          `Unable to allocate purpose transfer across accounts. Remaining unallocated: ${remaining.toFixed(2)}`,
-        );
+        throw new BadRequestAppException(ErrorCode.FUND_ALLOCATION_FAILED, {
+          remaining: remaining.toFixed(2),
+        });
       }
 
       return {
-        message: 'Purpose transfer completed successfully',
         sourceFundId: sourceFund.id,
         targetFundId: targetFund.id,
         amount: dto.amount,

@@ -1,7 +1,12 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, In, IsNull, ObjectLiteral, Repository } from 'typeorm';
+import { ErrorCode } from '../../../common/constants/error-codes';
 import { CollectionStatus } from '../../../common/enums/collection-status.enum';
+import {
+  BadRequestAppException,
+  NotFoundAppException,
+} from '../../../common/exceptions/app.exception';
 import {
   CategoryEntity,
   CollectionEntity,
@@ -39,28 +44,33 @@ export class TransactionRefsService {
 
   async fund(profileId: string, id: string): Promise<FundEntity> {
     const fund = await this.fundRepository.findOne({ where: { id, profileId } });
-    if (!fund) throw new NotFoundException(`Fund with ID '${id}' not found`);
-    if (fund.archivedAt) throw new BadRequestException(`Fund '${fund.name}' is archived.`);
+    if (!fund) throw new NotFoundAppException(ErrorCode.TRANSACTION_FUND_NOT_FOUND);
+    if (fund.archivedAt)
+      throw new BadRequestAppException(ErrorCode.TRANSACTION_FUND_ARCHIVED, { name: fund.name });
     return fund;
   }
 
   /** Only an active, unarchived collection takes new transactions. */
   async openCollection(profileId: string, id: string): Promise<CollectionEntity> {
     const collection = await this.collectionRepository.findOne({ where: { id, profileId } });
-    if (!collection) throw new NotFoundException(`Collection with ID '${id}' not found`);
+    if (!collection) throw new NotFoundAppException(ErrorCode.COLLECTION_NOT_FOUND);
     if (collection.archivedAt) {
-      throw new BadRequestException(`Collection '${collection.name}' is archived.`);
+      throw new BadRequestAppException(ErrorCode.COLLECTION_ARCHIVED, { name: collection.name });
     }
     if (collection.status !== CollectionStatus.ACTIVE) {
-      throw new BadRequestException(`Collection '${collection.name}' is ${collection.status}.`);
+      throw new BadRequestAppException(ErrorCode.COLLECTION_NOT_OPEN, {
+        name: collection.name,
+        status: collection.status,
+      });
     }
     return collection;
   }
 
   async place(profileId: string, id: string): Promise<PlaceEntity> {
     const place = await this.placeRepository.findOne({ where: { id, profileId } });
-    if (!place) throw new NotFoundException(`Place with ID '${id}' not found`);
-    if (place.archivedAt) throw new BadRequestException(`Place '${place.name}' is archived.`);
+    if (!place) throw new NotFoundAppException(ErrorCode.TRANSACTION_PLACE_NOT_FOUND);
+    if (place.archivedAt)
+      throw new BadRequestAppException(ErrorCode.TRANSACTION_PLACE_ARCHIVED, { name: place.name });
     return place;
   }
 
@@ -76,9 +86,12 @@ export class TransactionRefsService {
         { slug, profileId: IsNull() },
       ],
     });
-    if (!category) throw new NotFoundException(`Category with slug '${slug}' not found`);
+    if (!category)
+      throw new NotFoundAppException(ErrorCode.TRANSACTION_CATEGORY_NOT_FOUND, { slug });
     if (category.archivedAt) {
-      throw new BadRequestException(`Category '${category.name}' is archived.`);
+      throw new BadRequestAppException(ErrorCode.TRANSACTION_CATEGORY_ARCHIVED, {
+        name: category.name,
+      });
     }
     return category;
   }
@@ -88,9 +101,7 @@ export class TransactionRefsService {
     if (ids.length === 0) return [];
     const people = await this.personRepository.find({ where: { id: In(ids), profileId } });
     if (people.length !== ids.length) {
-      throw new NotFoundException(
-        'One or more Person IDs were not found or do not belong to active profile space',
-      );
+      throw new NotFoundAppException(ErrorCode.TRANSACTION_PEOPLE_NOT_FOUND);
     }
     return people;
   }
@@ -104,7 +115,7 @@ export class TransactionRefsService {
       ],
     });
     if (tags.length !== slugs.length) {
-      throw new NotFoundException('One or more Tag slugs were not found');
+      throw new NotFoundAppException(ErrorCode.TRANSACTION_TAGS_NOT_FOUND);
     }
     return tags;
   }

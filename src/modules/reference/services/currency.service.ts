@@ -1,4 +1,6 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
+import { ErrorCode } from '../../../common/constants/error-codes';
+import { BadRequestAppException } from '../../../common/exceptions/app.exception';
 import { ALL_COUNTRIES, CountryDefinition } from '../constants/countries.data';
 import { ALL_CURRENCIES, CurrencyDefinition } from '../constants/currencies.data';
 import { DEFAULT_ACTIVE_REGIONS, WorldRegion } from '../constants/regions.constant';
@@ -139,29 +141,29 @@ export class CurrencyService {
   }
 
   /**
-   * Asserts country code is valid and supported, otherwise throws BadRequestException.
+   * Asserts country code is valid and supported, otherwise throws BadRequestAppException.
    */
   assertValidCountry(code: string): void {
     if (!this.isCountrySupported(code)) {
-      const supported = this.getSupportedCountries()
-        .map((c) => c.code)
-        .join(', ');
-      throw new BadRequestException(
-        `Country code '${code}' is invalid or not supported in the active regions. Supported countries: [${supported}]`,
+      const supported = this.getSupportedCountries().map((c) => c.code);
+      throw new BadRequestAppException(
+        ErrorCode.REFERENCE_COUNTRY_UNSUPPORTED,
+        { code },
+        { supported },
       );
     }
   }
 
   /**
-   * Asserts currency code is valid and supported, otherwise throws BadRequestException.
+   * Asserts currency code is valid and supported, otherwise throws BadRequestAppException.
    */
   assertValidCurrency(code: string): void {
     if (!this.isCurrencySupported(code)) {
-      const supported = this.getSupportedCurrencies()
-        .map((c) => c.code)
-        .join(', ');
-      throw new BadRequestException(
-        `Currency code '${code}' is invalid or not supported in the active regions. Supported currencies: [${supported}]`,
+      const supported = this.getSupportedCurrencies().map((c) => c.code);
+      throw new BadRequestAppException(
+        ErrorCode.REFERENCE_CURRENCY_UNSUPPORTED,
+        { code },
+        { supported },
       );
     }
   }
@@ -175,8 +177,10 @@ export class CurrencyService {
 
     if (!this.isValidCountryCurrency(countryCode, currencyCode)) {
       const country = this.getCountry(countryCode);
-      throw new BadRequestException(
-        `Currency '${currencyCode}' is not valid for country '${country?.name || countryCode}'. Allowed currencies: [${country?.allowedCurrencies.join(', ')}]`,
+      throw new BadRequestAppException(
+        ErrorCode.REFERENCE_CURRENCY_COUNTRY_MISMATCH,
+        { currency: currencyCode, country: country?.name || countryCode },
+        { allowed: country?.allowedCurrencies ?? [] },
       );
     }
   }
@@ -186,21 +190,23 @@ export class CurrencyService {
    */
   assertValidAmount(amount: number, currencyCode: string): void {
     if (amount <= 0) {
-      throw new BadRequestException('Transaction amount must be strictly greater than 0.');
+      throw new BadRequestAppException(ErrorCode.CURRENCY_AMOUNT_NOT_POSITIVE);
     }
 
     const decimals = this.getDecimals(currencyCode);
     if (!this.validateAmountPrecision(amount, currencyCode)) {
-      throw new BadRequestException(
-        `Amount ${amount} is invalid for currency '${currencyCode}'. Allowed decimal precision is ${decimals}.`,
-      );
+      throw new BadRequestAppException(ErrorCode.CURRENCY_AMOUNT_PRECISION_INVALID, {
+        currency: currencyCode,
+        decimals,
+      });
     }
 
     const min = this.getMinAmount(currencyCode);
     if (amount < min) {
-      throw new BadRequestException(
-        `Amount ${amount} is below the minimum allowable amount (${min}) for currency '${currencyCode}'.`,
-      );
+      throw new BadRequestAppException(ErrorCode.CURRENCY_AMOUNT_BELOW_MINIMUM, {
+        currency: currencyCode,
+        min,
+      });
     }
   }
 }

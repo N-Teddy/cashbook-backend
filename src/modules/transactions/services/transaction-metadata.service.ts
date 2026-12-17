@@ -1,6 +1,8 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { ErrorCode } from '../../../common/constants/error-codes';
+import { BadRequestAppException } from '../../../common/exceptions/app.exception';
 import { AttachmentEntity, TransactionEntity } from '../../../database/entities';
 import { UploadService } from '../../upload/services/upload.service';
 import { UpdateTransactionMetadataDto } from '../dto';
@@ -55,9 +57,9 @@ export class TransactionMetadataService {
     if (dto.personIds !== undefined) {
       // On debt, repayment and write-off rows the linked people *are* the debt; only informational links are editable.
       if (!GENERIC_TRANSACTION_TYPES.includes(transaction.type)) {
-        throw new BadRequestException(
-          `People cannot be changed on a '${transaction.type}' transaction.`,
-        );
+        throw new BadRequestAppException(ErrorCode.TRANSACTION_PEOPLE_NOT_EDITABLE, {
+          type: transaction.type,
+        });
       }
       transaction.people = await this.refs.people(profileId, dto.personIds);
     }
@@ -103,7 +105,7 @@ export class TransactionMetadataService {
     file: Express.Multer.File,
   ): Promise<AttachmentEntity> {
     if (!file) {
-      throw new BadRequestException('File must be provided');
+      throw new BadRequestAppException(ErrorCode.TRANSACTION_ATTACHMENT_FILE_REQUIRED);
     }
     const transaction = await this.transactionQueryService.findOne(profileId, transactionId);
     const uploaded = await this.uploadService.uploadFile(file, 'transactions/attachments');

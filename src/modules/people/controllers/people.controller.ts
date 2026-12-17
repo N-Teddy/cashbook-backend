@@ -22,8 +22,10 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { SuccessCode } from '../../../common/constants/success-codes';
 import { ActiveProfile } from '../../../common/decorators/active-profile.decorator';
 import { ProfileScoped } from '../../../common/decorators/profile-scoped.decorator';
+import { OperationResult, operationResult } from '../../../common/interfaces/operation-result';
 import { PersonEntity } from '../../../database/entities/person.entity';
 import { CreatePersonDto } from '../dto/create-person.dto';
 import { QueryPeopleDto } from '../dto/query-people.dto';
@@ -74,8 +76,11 @@ export class PeopleController {
   async create(
     @ActiveProfile() profileId: string,
     @Body() dto: CreatePersonDto,
-  ): Promise<PersonEntity> {
-    return this.peopleService.create(profileId, dto);
+  ): Promise<OperationResult<PersonEntity>> {
+    return operationResult(
+      await this.peopleService.create(profileId, dto),
+      SuccessCode.PERSON_CREATED,
+    );
   }
 
   @Patch(':id')
@@ -86,8 +91,11 @@ export class PeopleController {
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdatePersonDto,
-  ): Promise<PersonEntity> {
-    return this.peopleService.update(profileId, id, dto);
+  ): Promise<OperationResult<PersonEntity>> {
+    return operationResult(
+      await this.peopleService.update(profileId, id, dto),
+      SuccessCode.PERSON_UPDATED,
+    );
   }
 
   @Post(':id/archive')
@@ -98,8 +106,11 @@ export class PeopleController {
   async archive(
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<PersonEntity> {
-    return this.peopleService.archive(profileId, id);
+  ): Promise<OperationResult<PersonEntity>> {
+    return operationResult(
+      await this.peopleService.archive(profileId, id),
+      SuccessCode.PERSON_ARCHIVED,
+    );
   }
 
   @Post(':id/unarchive')
@@ -110,8 +121,11 @@ export class PeopleController {
   async unarchive(
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<PersonEntity> {
-    return this.peopleService.unarchive(profileId, id);
+  ): Promise<OperationResult<PersonEntity>> {
+    return operationResult(
+      await this.peopleService.unarchive(profileId, id),
+      SuccessCode.PERSON_UNARCHIVED,
+    );
   }
 
   @Delete(':id')
@@ -122,8 +136,9 @@ export class PeopleController {
   async delete(
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<{ message: string }> {
-    return this.peopleService.delete(profileId, id);
+  ): Promise<OperationResult<null>> {
+    await this.peopleService.delete(profileId, id);
+    return operationResult(null, SuccessCode.PERSON_DELETED);
   }
 
   @Post(':id/image')
@@ -143,7 +158,10 @@ export class PeopleController {
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
     @UploadedFile() file: Express.Multer.File,
-  ): Promise<PersonEntity> {
-    return this.peopleService.uploadImage(profileId, id, file);
+  ): Promise<OperationResult<PersonEntity>> {
+    return operationResult(
+      await this.peopleService.uploadImage(profileId, id, file),
+      SuccessCode.PERSON_IMAGE_UPLOADED,
+    );
   }
 }

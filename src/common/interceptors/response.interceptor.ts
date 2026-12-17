@@ -1,144 +1,105 @@
 import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from '@nestjs/common';
+import { Request, Response } from 'express';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
-import { RESPONSE_CODES, ResponseCodeKey, SuccessDefinition } from '../constants/response-codes';
-import { PaginatedResponse, StandardResponse } from '../interfaces/response.interface';
+import { SILENT_SUCCESS_CODES } from '../constants/success-codes';
+import { I18nService, Lang, langStorage } from '../i18n/i18n.service';
+import { isOperationResult } from '../interfaces/operation-result';
+import { ApiResponse, PaginationMeta } from '../interfaces/response.interface';
 
-interface SuccessResponsePayload<T> {
-  data: T;
-  successCode?: ResponseCodeKey;
-  silent?: boolean;
+interface Page {
+  data: unknown[];
+  meta: PaginationMeta;
+  extra: Record<string, unknown>;
 }
 
-interface PaginatedResponsePayload<T> {
-  items: T[];
-  meta: {
-    itemCount: number;
-    totalItems: number;
-    itemsPerPage: number;
-    totalPages: number;
-    currentPage: number;
-  };
-}
+/** Normalises the two list shapes services return: {items, meta} and {data, total, page, limit}. */
+export function toPage(value: unknown): Page | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const v = value as Record<string, unknown>;
 
-interface LegacyPaginatedPayload<T> {
-  data: T[];
-  total: number;
-  page: number;
-  limit: number;
-  totalPages?: number;
+  if (Array.isArray(v.items) && typeof v.meta === 'object' && v.meta !== null) {
+    const { items, meta, ...extra } = v;
+    return { data: items as unknown[], meta: meta as PaginationMeta, extra };
+  }
+
+  if (Array.isArray(v.data) && typeof v.total === 'number' && 'page' in v && 'limit' in v) {
+    // Companion fields (e.g. a statement's `account` header) stay next to data/meta.
+    const { data, total, page, limit, totalPages, ...extra } = v;
+    const itemsPerPage = Math.max(1, Number(limit) || 20);
+    return {
+      data: data as unknown[],
+      meta: {
+        itemCount: (data as unknown[]).length,
+        totalItems: total,
+        itemsPerPage,
+        totalPages: typeof totalPages === 'number' ? totalPages : Math.ceil(total / itemsPerPage),
+        currentPage: Math.max(1, Number(page) || 1),
+      },
+      extra,
+    };
+  }
+  return undefined;
 }
 
 @Injectable()
-export class ResponseInterceptor<T>
-  implements NestInterceptor<T, StandardResponse<T> | PaginatedResponse<unknown>>
-{
-  intercept(
-    context: ExecutionContext,
-    next: CallHandler,
-  ): Observable<StandardResponse<T> | PaginatedResponse<unknown>> {
-    return next.handle().pipe(
-      map((res) => {
-        const request = context.switchToHttp().getRequest<{ method?: string }>();
-        const httpMethod = request?.method;
-        const isGet = httpMethod === 'GET';
+export class ResponseInterceptor implements NestInterceptor {
+  constructor(private readonly i18n: I18nService) {}
 
-        const defaultDef: SuccessDefinition = RESPONSE_CODES.SUCCESS;
+  intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
+    const http = context.switchToHttp();
+    const request = http.getRequest<Request>();
+    const response = http.getResponse<Response>();
+    const lang = this.i18n.langOf(request);
 
-        if (this.isSuccessResponsePayload(res)) {
-          const explicit = res as SuccessResponsePayload<T>;
-          const successKey = explicit.successCode;
-          const successDef = successKey ? RESPONSE_CODES[successKey] : defaultDef;
+    // The handler runs on subscribe, so it runs inside the language context (used by emails).
+    const handled = new Observable<unknown>((subscriber) =>
+      langStorage.run(lang, () => next.handle().subscribe(subscriber)),
+    );
 
-          return {
-            success: true,
-            code: successDef.code,
-            messageKey: successDef.messageKey,
-            message: successDef.defaultMessage,
-            notificationStyle: successDef.notificationStyle || 'success',
-            silent: explicit.silent ?? (successDef as { silent?: boolean }).silent ?? isGet,
-            data: explicit.data,
-          };
-        }
-
-        if (this.isPaginatedResponsePayload(res)) {
-          const { items, meta, ...extra } = res as PaginatedResponsePayload<T>;
-          return {
-            ...extra,
-            success: true,
-            code: defaultDef.code,
-            messageKey: defaultDef.messageKey,
-            message: defaultDef.defaultMessage,
-            notificationStyle: defaultDef.notificationStyle || 'success',
-            silent: isGet,
-            data: items,
-            meta,
-          };
-        }
-
-        if (this.isLegacyPaginatedPayload(res)) {
-          const legacy = res as LegacyPaginatedPayload<unknown>;
-          // Keep companion fields (e.g. a statement's `account` header) next to data/meta.
-          const { data: _d, total: _t, page: _p, limit: _l, totalPages: _tp, ...extra } = legacy;
-          const safeLimit = Math.max(1, legacy.limit || 20);
-          const totalPages =
-            legacy.totalPages ?? (safeLimit > 0 ? Math.ceil(legacy.total / safeLimit) : 1);
-
-          return {
-            ...extra,
-            success: true,
-            code: defaultDef.code,
-            messageKey: defaultDef.messageKey,
-            message: defaultDef.defaultMessage,
-            notificationStyle: defaultDef.notificationStyle || 'success',
-            silent: isGet,
-            data: legacy.data,
-            meta: {
-              itemCount: legacy.data.length,
-              totalItems: legacy.total,
-              itemsPerPage: safeLimit,
-              totalPages,
-              currentPage: Math.max(1, legacy.page || 1),
-            },
-          };
-        }
-
-        return {
-          success: true,
-          code: defaultDef.code,
-          messageKey: defaultDef.messageKey,
-          message: defaultDef.defaultMessage,
-          notificationStyle: defaultDef.notificationStyle || 'success',
-          silent: isGet,
-          data: res,
-        };
-      }),
+    return handled.pipe(
+      // Streams/downloads that own the raw response must not be wrapped.
+      map((value) =>
+        response.headersSent ? value : this.wrap(value, request.method, response.statusCode, lang),
+      ),
     );
   }
 
-  private isSuccessResponsePayload(res: unknown): res is SuccessResponsePayload<unknown> {
-    return (
-      typeof res === 'object' &&
-      res !== null &&
-      'data' in res &&
-      ('successCode' in res || 'silent' in res)
-    );
-  }
+  private wrap(
+    value: unknown,
+    method: string,
+    statusCode: number,
+    lang: Lang,
+  ): ApiResponse<unknown> {
+    const timestamp = new Date().toISOString();
 
-  private isPaginatedResponsePayload(res: unknown): res is PaginatedResponsePayload<unknown> {
-    return typeof res === 'object' && res !== null && 'items' in res && 'meta' in res;
-  }
+    if (isOperationResult(value)) {
+      const { data, successCode, meta } = value;
+      return {
+        success: true,
+        statusCode,
+        successCode,
+        message: this.i18n.t(successCode, lang),
+        silent: method === 'GET' || SILENT_SUCCESS_CODES.has(successCode),
+        data,
+        ...(meta ? { meta } : {}),
+        timestamp,
+      };
+    }
 
-  private isLegacyPaginatedPayload(res: unknown): res is LegacyPaginatedPayload<unknown> {
-    return (
-      typeof res === 'object' &&
-      res !== null &&
-      'data' in res &&
-      Array.isArray((res as Record<string, unknown>).data) &&
-      'total' in res &&
-      typeof (res as Record<string, unknown>).total === 'number' &&
-      'page' in res &&
-      'limit' in res
-    );
+    const page = toPage(value);
+    if (page) {
+      return {
+        ...page.extra,
+        success: true,
+        statusCode,
+        silent: true,
+        data: page.data,
+        meta: page.meta,
+        timestamp,
+      };
+    }
+
+    return { success: true, statusCode, silent: true, data: value, timestamp };
   }
 }

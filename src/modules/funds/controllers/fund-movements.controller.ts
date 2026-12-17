@@ -1,7 +1,9 @@
 import { Body, Controller, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { SuccessCode } from '../../../common/constants/success-codes';
 import { ActiveProfile } from '../../../common/decorators/active-profile.decorator';
 import { ProfileScoped } from '../../../common/decorators/profile-scoped.decorator';
+import { OperationResult, operationResult } from '../../../common/interfaces/operation-result';
 import { DepositFundDto, TransferFundBalanceDto, WithdrawFundDto } from '../dto';
 import { FundTransferDto } from '../dto/fund-transfer.dto';
 import { FundReallocationService } from '../services/fund-reallocation.service';
@@ -19,7 +21,10 @@ export class FundMovementsController {
   @ApiOperation({ summary: 'Transfer balance between two logical funds' })
   @Post('transfer')
   async transferPurpose(@ActiveProfile() profileId: string, @Body() dto: TransferFundBalanceDto) {
-    return this.fundsTransactionsService.transferPurpose(profileId, dto);
+    return operationResult(
+      await this.fundsTransactionsService.transferPurpose(profileId, dto),
+      SuccessCode.FUND_TRANSFER_COMPLETED,
+    );
   }
 
   @Post(':id/transfer')
@@ -33,8 +38,11 @@ export class FundMovementsController {
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) sourceFundId: string,
     @Body() dto: FundTransferDto,
-  ): Promise<{ message: string; sourceFundId: string; targetFundId: string; amount: number }> {
-    return this.fundReallocationService.transfer(profileId, sourceFundId, dto);
+  ): Promise<OperationResult<{ sourceFundId: string; targetFundId: string; amount: number }>> {
+    return operationResult(
+      await this.fundReallocationService.transfer(profileId, sourceFundId, dto),
+      SuccessCode.FUND_TRANSFER_COMPLETED,
+    );
   }
 
   @ApiOperation({ summary: 'Deposit money into a fund via a physical account' })
@@ -44,7 +52,10 @@ export class FundMovementsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: DepositFundDto,
   ) {
-    return this.fundsTransactionsService.deposit(profileId, id, dto);
+    return operationResult(
+      await this.fundsTransactionsService.deposit(profileId, id, dto),
+      SuccessCode.FUND_DEPOSIT_COMPLETED,
+    );
   }
 
   @ApiOperation({ summary: 'Withdraw/spend money from a fund via a physical account' })
@@ -54,6 +65,9 @@ export class FundMovementsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: WithdrawFundDto,
   ) {
-    return this.fundsTransactionsService.withdraw(profileId, id, dto);
+    return operationResult(
+      await this.fundsTransactionsService.withdraw(profileId, id, dto),
+      SuccessCode.FUND_WITHDRAWAL_COMPLETED,
+    );
   }
 }

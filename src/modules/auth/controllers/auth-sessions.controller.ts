@@ -2,12 +2,14 @@ import { Body, Controller, HttpCode, HttpStatus, Post, Req, Res, UseGuards } fro
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { AppConfigService } from '../../../common/config/config.service';
-import { RESPONSE_CODES } from '../../../common/constants/response-codes';
+import { ErrorCode } from '../../../common/constants/error-codes';
+import { SuccessCode } from '../../../common/constants/success-codes';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { Public } from '../../../common/decorators/public.decorator';
-import { CustomErrorException } from '../../../common/exceptions/custom-error.exception';
+import { UnauthorizedAppException } from '../../../common/exceptions/app.exception';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { AuthTokens } from '../../../common/interfaces/auth.interface';
+import { OperationResult, operationResult } from '../../../common/interfaces/operation-result';
 import { UserEntity } from '../../../database/entities/user.entity';
 import { clearAuthCookies, setAuthCookies } from '../auth-cookies.util';
 import { RefreshTokenDto } from '../dto/refresh-token.dto';
@@ -31,16 +33,14 @@ export class AuthSessionsController {
     @Req() req: Request,
     @Body() dto: RefreshTokenDto,
     @Res({ passthrough: true }) res: Response,
-  ): Promise<AuthTokens> {
+  ): Promise<OperationResult<AuthTokens>> {
     const refreshTokenValue = dto.refreshToken || req?.cookies?.refresh_token;
     if (!refreshTokenValue) {
-      throw new CustomErrorException(RESPONSE_CODES.UNAUTHORIZED, {
-        message: 'Refresh token missing.',
-      });
+      throw new UnauthorizedAppException(ErrorCode.AUTH_REFRESH_TOKEN_MISSING);
     }
     const tokens = await this.authTokensService.refreshToken({ refreshToken: refreshTokenValue });
     setAuthCookies(res, this.configService, tokens);
-    return tokens;
+    return operationResult(tokens, SuccessCode.AUTH_TOKEN_REFRESHED);
   }
 
   @Post('logout')
@@ -51,9 +51,10 @@ export class AuthSessionsController {
   async logout(
     @CurrentUser() user: UserEntity,
     @Res({ passthrough: true }) res: Response,
-  ): Promise<{ message: string }> {
+  ): Promise<OperationResult<null>> {
     clearAuthCookies(res, this.configService);
-    return this.authTokensService.logout(user.id, user.sessionId);
+    await this.authTokensService.logout(user.id, user.sessionId);
+    return operationResult(null, SuccessCode.AUTH_LOGOUT);
   }
 
   @Post('logout-all')
@@ -64,8 +65,9 @@ export class AuthSessionsController {
   async logoutAll(
     @CurrentUser() user: UserEntity,
     @Res({ passthrough: true }) res: Response,
-  ): Promise<{ message: string }> {
+  ): Promise<OperationResult<null>> {
     clearAuthCookies(res, this.configService);
-    return this.authTokensService.logoutAll(user.id);
+    await this.authTokensService.logoutAll(user.id);
+    return operationResult(null, SuccessCode.AUTH_LOGOUT_ALL);
   }
 }

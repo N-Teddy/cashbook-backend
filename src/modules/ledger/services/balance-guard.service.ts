@@ -1,5 +1,10 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
+import { ErrorCode } from '../../../common/constants/error-codes';
+import {
+  BadRequestAppException,
+  NotFoundAppException,
+} from '../../../common/exceptions/app.exception';
 import { AccountEntity } from '../../../database/entities';
 import { LedgerService } from './ledger.service';
 
@@ -22,12 +27,10 @@ export class BalanceGuardService {
       lock: { mode: 'pessimistic_write' },
     });
     if (!account) {
-      throw new NotFoundException(`Account with ID '${accountId}' not found`);
+      throw new NotFoundAppException(ErrorCode.ACCOUNT_NOT_FOUND);
     }
     if (account.archivedAt) {
-      throw new BadRequestException(
-        `Account '${account.name}' is archived and cannot process transactions.`,
-      );
+      throw new BadRequestAppException(ErrorCode.ACCOUNT_ARCHIVED, { name: account.name });
     }
     return account;
   }
@@ -41,9 +44,11 @@ export class BalanceGuardService {
   ): Promise<number> {
     const balance = await this.ledgerService.getAccountBalance(profileId, account.id, manager);
     if (balance < amount) {
-      throw new BadRequestException(
-        `Insufficient funds in account '${account.name}'. Available balance: ${balance}, required: ${amount}`,
-      );
+      throw new BadRequestAppException(ErrorCode.ACCOUNT_INSUFFICIENT_FUNDS, {
+        name: account.name,
+        available: balance,
+        required: amount,
+      });
     }
     return balance;
   }

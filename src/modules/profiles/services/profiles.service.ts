@@ -3,8 +3,11 @@ import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
 import { Repository } from 'typeorm';
 import { AppConfigService } from '../../../common/config/config.service';
-import { RESPONSE_CODES } from '../../../common/constants/response-codes';
-import { CustomErrorException } from '../../../common/exceptions/custom-error.exception';
+import { ErrorCode } from '../../../common/constants/error-codes';
+import {
+  BadRequestAppException,
+  NotFoundAppException,
+} from '../../../common/exceptions/app.exception';
 import { AccountEntity } from '../../../database/entities/account.entity';
 import { ProfileEntity } from '../../../database/entities/profile.entity';
 import { TransactionEntity } from '../../../database/entities/transaction.entity';
@@ -47,9 +50,7 @@ export class ProfilesService {
     }
 
     if (dto.isLockEnabled && !dto.pin) {
-      throw new CustomErrorException(RESPONSE_CODES.BAD_REQUEST, {
-        message: 'A 4 or 6-digit numeric PIN is required when enabling profile security lock.',
-      });
+      throw new BadRequestAppException(ErrorCode.PROFILE_PIN_REQUIRED);
     }
     // A PIN always turns the lock on (same rule as updateProfile).
     const pinHash = dto.pin
@@ -89,7 +90,7 @@ export class ProfilesService {
     });
 
     if (!profile) {
-      throw new CustomErrorException(RESPONSE_CODES.PROFILE_NOT_FOUND);
+      throw new NotFoundAppException(ErrorCode.PROFILE_NOT_FOUND);
     }
 
     return profile;
@@ -120,35 +121,24 @@ export class ProfilesService {
         (await this.transactionRepository.exists({ where: { profileId } })) ||
         (await this.accountRepository.exists({ where: { profileId } }));
       if (inUse) {
-        throw new CustomErrorException(RESPONSE_CODES.BAD_REQUEST, {
-          message:
-            'Base currency cannot be changed once accounts or transactions exist in this profile.',
-        });
+        throw new BadRequestAppException(ErrorCode.PROFILE_BASE_CURRENCY_LOCKED);
       }
       profile.currency = targetCurrency;
     }
     if (dto.pin) {
       if (profile.pinHash) {
-        throw new CustomErrorException(RESPONSE_CODES.BAD_REQUEST, {
-          message:
-            'Profile PIN is already configured. Use the change-pin or reset-pin endpoint to modify your PIN.',
-        });
+        throw new BadRequestAppException(ErrorCode.PROFILE_PIN_ALREADY_SET);
       }
       profile.pinHash = await bcrypt.hash(dto.pin, this.configService.saltRoundsPin);
       profile.isLockEnabled = true;
     } else if (dto.isLockEnabled === false) {
       if (profile.pinHash) {
-        throw new CustomErrorException(RESPONSE_CODES.BAD_REQUEST, {
-          message:
-            'Cannot disable security lock on a PIN-protected profile directly. Change or reset your PIN first.',
-        });
+        throw new BadRequestAppException(ErrorCode.PROFILE_LOCK_REQUIRES_PIN_CHANGE);
       }
       profile.isLockEnabled = false;
     } else if (dto.isLockEnabled === true) {
       if (!profile.pinHash) {
-        throw new CustomErrorException(RESPONSE_CODES.BAD_REQUEST, {
-          message: 'A 4 or 6-digit numeric PIN is required when enabling profile security lock.',
-        });
+        throw new BadRequestAppException(ErrorCode.PROFILE_PIN_REQUIRED);
       }
       profile.isLockEnabled = true;
     }
@@ -166,11 +156,7 @@ export class ProfilesService {
     return saved;
   }
 
-  async deleteProfile(
-    user: UserEntity,
-    profileId: string,
-    unlockToken?: string,
-  ): Promise<{ message: string }> {
+  async deleteProfile(user: UserEntity, profileId: string, unlockToken?: string): Promise<void> {
     const userId = user.id;
     this.profilePinService.assertUnlocked(
       user,
@@ -180,14 +166,12 @@ export class ProfilesService {
     const profiles = await this.findAllUserProfiles(userId);
 
     if (profiles.length <= 1) {
-      throw new CustomErrorException(RESPONSE_CODES.BAD_REQUEST, {
-        message: 'Cannot delete the only active profile. Users must maintain at least one profile.',
-      });
+      throw new BadRequestAppException(ErrorCode.PROFILE_LAST_PROFILE);
     }
 
     const profileToDelete = profiles.find((p) => p.id === profileId);
     if (!profileToDelete) {
-      throw new CustomErrorException(RESPONSE_CODES.PROFILE_NOT_FOUND);
+      throw new NotFoundAppException(ErrorCode.PROFILE_NOT_FOUND);
     }
 
     await this.profileRepository.softDelete({ id: profileId, userId });
@@ -198,8 +182,6 @@ export class ProfilesService {
         await this.profileRepository.update({ id: remaining[0].id }, { isDefault: true });
       }
     }
-
-    return { message: 'Profile deleted successfully.' };
   }
 
   async setDefaultProfile(userId: string, profileId: string): Promise<ProfileEntity> {
@@ -209,7 +191,7 @@ export class ProfilesService {
         where: { id: profileId, userId },
       });
       if (!profile) {
-        throw new CustomErrorException(RESPONSE_CODES.PROFILE_NOT_FOUND);
+        throw new NotFoundAppException(ErrorCode.PROFILE_NOT_FOUND);
       }
       profile.isDefault = true;
       return manager.save(profile);

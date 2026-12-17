@@ -3,9 +3,14 @@ import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
 import { Repository } from 'typeorm';
 import { AppConfigService } from '../../../common/config/config.service';
-import { RESPONSE_CODES } from '../../../common/constants/response-codes';
+import { ErrorCode } from '../../../common/constants/error-codes';
 import { OtpType } from '../../../common/enums/otp-type.enum';
-import { CustomErrorException } from '../../../common/exceptions/custom-error.exception';
+import {
+  BadRequestAppException,
+  ConflictAppException,
+  NotFoundAppException,
+  UnauthorizedAppException,
+} from '../../../common/exceptions/app.exception';
 import { AuthResponse } from '../../../common/interfaces/auth.interface';
 import { UserEntity } from '../../../database/entities/user.entity';
 import { buildAuthResponse } from '../auth-response.util';
@@ -52,7 +57,7 @@ export class AuthService {
           requiresOtp: true,
         };
       }
-      throw new CustomErrorException(RESPONSE_CODES.USER_ALREADY_EXISTS);
+      throw new ConflictAppException(ErrorCode.AUTH_USER_ALREADY_EXISTS);
     }
 
     const passwordHash = await bcrypt.hash(dto.password, this.configService.saltRoundsPassword);
@@ -69,7 +74,7 @@ export class AuthService {
       await this.userRepository.save(user);
     } catch (error: unknown) {
       if (error && typeof error === 'object' && 'code' in error && error.code === '23505') {
-        throw new CustomErrorException(RESPONSE_CODES.USER_ALREADY_EXISTS);
+        throw new ConflictAppException(ErrorCode.AUTH_USER_ALREADY_EXISTS);
       }
       throw error;
     }
@@ -98,16 +103,16 @@ export class AuthService {
     });
 
     if (!user) {
-      throw new CustomErrorException(RESPONSE_CODES.INVALID_CREDENTIALS);
+      throw new UnauthorizedAppException(ErrorCode.AUTH_INVALID_CREDENTIALS);
     }
 
     if (!user.passwordHash) {
-      throw new CustomErrorException(RESPONSE_CODES.OAUTH_ACCOUNT_PASSWORD_MISSING);
+      throw new BadRequestAppException(ErrorCode.AUTH_OAUTH_PASSWORD_MISSING);
     }
 
     const isPasswordValid = await bcrypt.compare(dto.password, user.passwordHash);
     if (!isPasswordValid) {
-      throw new CustomErrorException(RESPONSE_CODES.INVALID_CREDENTIALS);
+      throw new UnauthorizedAppException(ErrorCode.AUTH_INVALID_CREDENTIALS);
     }
 
     if (!user.emailVerified) {
@@ -136,9 +141,7 @@ export class AuthService {
     const { email, sub: googleId } = googlePayload;
 
     if (!googlePayload.emailVerified) {
-      throw new CustomErrorException(RESPONSE_CODES.UNAUTHORIZED, {
-        message: 'Google account email is not verified.',
-      });
+      throw new UnauthorizedAppException(ErrorCode.AUTH_GOOGLE_EMAIL_NOT_VERIFIED);
     }
 
     let user = await this.userRepository.findOne({
@@ -190,7 +193,7 @@ export class AuthService {
     });
 
     if (!user) {
-      throw new CustomErrorException(RESPONSE_CODES.USER_NOT_FOUND);
+      throw new NotFoundAppException(ErrorCode.AUTH_USER_NOT_FOUND);
     }
 
     user.emailVerified = true;
@@ -200,7 +203,7 @@ export class AuthService {
     return buildAuthResponse(user, await this.authTokensService.generateTokens(user));
   }
 
-  async resendOtp(dto: ResendOtpDto): Promise<{ message: string }> {
+  async resendOtp(dto: ResendOtpDto): Promise<void> {
     const cleanEmail = dto.email.toLowerCase().trim();
     const type = dto.type || OtpType.EMAIL_VERIFICATION;
 
@@ -214,7 +217,6 @@ export class AuthService {
     if (shouldSend) {
       await this.otpService.sendQuietly(cleanEmail, type);
     }
-    return { message: RESPONSE_CODES.OTP_RESEND_SUCCESS.defaultMessage };
   }
 
   async getMe(user: UserEntity): Promise<AuthResponse> {
@@ -224,7 +226,7 @@ export class AuthService {
     });
 
     if (!freshUser) {
-      throw new CustomErrorException(RESPONSE_CODES.USER_NOT_FOUND);
+      throw new NotFoundAppException(ErrorCode.AUTH_USER_NOT_FOUND);
     }
 
     return buildAuthResponse(freshUser);

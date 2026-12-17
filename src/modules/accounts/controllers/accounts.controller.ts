@@ -12,8 +12,10 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { SuccessCode } from '../../../common/constants/success-codes';
 import { ActiveProfile } from '../../../common/decorators/active-profile.decorator';
 import { ProfileScoped } from '../../../common/decorators/profile-scoped.decorator';
+import { OperationResult, operationResult } from '../../../common/interfaces/operation-result';
 import { AccountEntity } from '../../../database/entities/account.entity';
 import { CreateAccountDto } from '../dto/create-account.dto';
 import { QueryAccountsDto } from '../dto/query-accounts.dto';
@@ -53,8 +55,11 @@ export class AccountsController {
   async create(
     @ActiveProfile() profileId: string,
     @Body() dto: CreateAccountDto,
-  ): Promise<AccountEntity> {
-    return this.accountsService.create(profileId, dto);
+  ): Promise<OperationResult<AccountEntity>> {
+    return operationResult(
+      await this.accountsService.create(profileId, dto),
+      SuccessCode.ACCOUNT_CREATED,
+    );
   }
 
   @Patch(':id')
@@ -65,8 +70,11 @@ export class AccountsController {
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateAccountDto,
-  ): Promise<AccountEntity> {
-    return this.accountsService.update(profileId, id, dto);
+  ): Promise<OperationResult<AccountEntity>> {
+    return operationResult(
+      await this.accountsService.update(profileId, id, dto),
+      SuccessCode.ACCOUNT_UPDATED,
+    );
   }
 
   @Post(':id/default')
@@ -77,8 +85,11 @@ export class AccountsController {
   async setDefault(
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<AccountEntity> {
-    return this.accountsService.setDefault(profileId, id);
+  ): Promise<OperationResult<AccountEntity>> {
+    return operationResult(
+      await this.accountsService.setDefault(profileId, id),
+      SuccessCode.ACCOUNT_SET_AS_DEFAULT,
+    );
   }
 
   @Post(':id/archive')
@@ -89,8 +100,11 @@ export class AccountsController {
   async archive(
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<AccountEntity> {
-    return this.accountsService.archive(profileId, id);
+  ): Promise<OperationResult<AccountEntity>> {
+    return operationResult(
+      await this.accountsService.archive(profileId, id),
+      SuccessCode.ACCOUNT_ARCHIVED,
+    );
   }
 
   @Post(':id/unarchive')
@@ -101,8 +115,11 @@ export class AccountsController {
   async unarchive(
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<AccountEntity> {
-    return this.accountsService.unarchive(profileId, id);
+  ): Promise<OperationResult<AccountEntity>> {
+    return operationResult(
+      await this.accountsService.unarchive(profileId, id),
+      SuccessCode.ACCOUNT_UNARCHIVED,
+    );
   }
 
   @Delete(':id')
@@ -113,7 +130,8 @@ export class AccountsController {
   async delete(
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<{ message: string }> {
-    return this.accountsService.delete(profileId, id);
+  ): Promise<OperationResult<null>> {
+    await this.accountsService.delete(profileId, id);
+    return operationResult(null, SuccessCode.ACCOUNT_DELETED);
   }
 }

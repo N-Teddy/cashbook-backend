@@ -1,7 +1,9 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { SuccessCode } from '../../../common/constants/success-codes';
 import { ActiveProfile } from '../../../common/decorators/active-profile.decorator';
 import { ProfileScoped } from '../../../common/decorators/profile-scoped.decorator';
+import { OperationResult, operationResult } from '../../../common/interfaces/operation-result';
 import { TransactionEntity } from '../../../database/entities/transaction.entity';
 import { CreateTransactionDto, QueryTransactionsDto } from '../dto';
 import { TransactionQueryService } from '../services/transaction-query.service';
@@ -40,7 +42,10 @@ export class TransactionsController {
   async create(
     @ActiveProfile() profileId: string,
     @Body() dto: CreateTransactionDto,
-  ): Promise<TransactionEntity> {
-    return this.transactionsService.create(profileId, dto);
+  ): Promise<OperationResult<TransactionEntity>> {
+    return operationResult(
+      await this.transactionsService.create(profileId, dto),
+      SuccessCode.TRANSACTION_CREATED,
+    );
   }
 }

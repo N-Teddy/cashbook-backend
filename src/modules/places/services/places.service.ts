@@ -1,8 +1,13 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { ErrorCode } from '../../../common/constants/error-codes';
 import { DEFAULT_SYNC_STATUS } from '../../../common/constants/sync-status.constants';
 import { PlaceType } from '../../../common/enums/place-type.enum';
+import {
+  BadRequestAppException,
+  NotFoundAppException,
+} from '../../../common/exceptions/app.exception';
 import { PlaceEntity } from '../../../database/entities/place.entity';
 import { TransactionEntity } from '../../../database/entities/transaction.entity';
 import { LedgerService } from '../../ledger/services/ledger.service';
@@ -58,7 +63,7 @@ export class PlacesService {
     });
 
     if (!place) {
-      throw new NotFoundException(`Place with ID '${id}' not found`);
+      throw new NotFoundAppException(ErrorCode.PLACE_NOT_FOUND);
     }
 
     return place;
@@ -119,7 +124,7 @@ export class PlacesService {
   /**
    * Soft deletes a place with audit protection (UC-605).
    */
-  async delete(profileId: string, id: string): Promise<{ message: string }> {
+  async delete(profileId: string, id: string): Promise<void> {
     await this.findOne(profileId, id);
 
     const txCount = await this.transactionRepository.count({
@@ -127,13 +132,10 @@ export class PlacesService {
     });
 
     if (txCount > 0) {
-      throw new BadRequestException(
-        'This place has transaction history and cannot be deleted. You can archive it instead to preserve audit history.',
-      );
+      throw new BadRequestAppException(ErrorCode.PLACE_DELETE_HAS_TRANSACTIONS);
     }
 
     await this.placeRepository.softDelete(id);
-    return { message: 'Place deleted successfully' };
   }
 
   /**

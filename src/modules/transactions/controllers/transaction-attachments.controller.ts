@@ -15,8 +15,10 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { SuccessCode } from '../../../common/constants/success-codes';
 import { ActiveProfile } from '../../../common/decorators/active-profile.decorator';
 import { ProfileScoped } from '../../../common/decorators/profile-scoped.decorator';
+import { OperationResult, operationResult } from '../../../common/interfaces/operation-result';
 import { AttachmentEntity } from '../../../database/entities/attachment.entity';
 import { TransactionMetadataService } from '../services/transaction-metadata.service';
 
@@ -48,7 +50,10 @@ export class TransactionAttachmentsController {
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
     @UploadedFile() file: Express.Multer.File,
-  ): Promise<AttachmentEntity> {
-    return this.transactionMetadataService.uploadAttachment(profileId, id, file);
+  ): Promise<OperationResult<AttachmentEntity>> {
+    return operationResult(
+      await this.transactionMetadataService.uploadAttachment(profileId, id, file),
+      SuccessCode.TRANSACTION_ATTACHMENT_UPLOADED,
+    );
   }
 }

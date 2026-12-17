@@ -1,6 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, Repository } from 'typeorm';
+import { ErrorCode } from '../../../common/constants/error-codes';
+import { NotFoundAppException } from '../../../common/exceptions/app.exception';
 import { AccountEntity, FundEntity, TransactionEntity } from '../../../database/entities';
 import { LedgerService } from '../../ledger/services/ledger.service';
 
@@ -30,7 +32,7 @@ export class FundStatementService {
       where: { id: fundId, profileId, archivedAt: IsNull() },
     });
     if (!fund) {
-      throw new NotFoundException(`Fund with ID '${fundId}' not found`);
+      throw new NotFoundAppException(ErrorCode.FUND_NOT_FOUND);
     }
 
     const page = Math.max(1, query.page || 1);

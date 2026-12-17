@@ -4,9 +4,14 @@ import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
 import { Repository } from 'typeorm';
 import { AppConfigService } from '../../../common/config/config.service';
-import { RESPONSE_CODES } from '../../../common/constants/response-codes';
+import { ErrorCode } from '../../../common/constants/error-codes';
 import { OtpType } from '../../../common/enums/otp-type.enum';
-import { CustomErrorException } from '../../../common/exceptions/custom-error.exception';
+import {
+  AppException,
+  BadRequestAppException,
+  NotFoundAppException,
+  UnauthorizedAppException,
+} from '../../../common/exceptions/app.exception';
 import { AuthResponse } from '../../../common/interfaces/auth.interface';
 import { RefreshTokenEntity } from '../../../database/entities/refresh-token.entity';
 import { UserEntity } from '../../../database/entities/user.entity';
@@ -33,45 +38,39 @@ export class PasswordService {
     private readonly authTokensService: AuthTokensService,
   ) {}
 
-  async changePassword(user: UserEntity, dto: ChangePasswordDto): Promise<{ message: string }> {
+  async changePassword(user: UserEntity, dto: ChangePasswordDto): Promise<void> {
     if (!user.passwordHash) {
-      throw new CustomErrorException(RESPONSE_CODES.CANNOT_CHANGE_OAUTH_PASSWORD);
+      throw new BadRequestAppException(ErrorCode.AUTH_CANNOT_CHANGE_OAUTH_PASSWORD);
     }
 
     const isValid = await bcrypt.compare(dto.currentPassword, user.passwordHash);
     if (!isValid) {
-      throw new CustomErrorException(RESPONSE_CODES.INVALID_CREDENTIALS, {
-        message: 'Current password is incorrect.',
-      });
+      throw new UnauthorizedAppException(ErrorCode.AUTH_CURRENT_PASSWORD_INCORRECT);
     }
 
     user.passwordHash = await bcrypt.hash(dto.newPassword, this.configService.saltRoundsPassword);
     await this.userRepository.save(user);
 
     await this.authTokensService.logoutAll(user.id);
-    return {
-      message: 'Password updated successfully. Please log in again with your new password.',
-    };
   }
 
-  async forgotPassword(dto: ForgotPasswordDto): Promise<{ message: string }> {
+  async forgotPassword(dto: ForgotPasswordDto): Promise<void> {
     const cleanEmail = dto.email.toLowerCase().trim();
     const user = await this.userRepository.findOne({ where: { email: cleanEmail } });
 
     if (user) {
       await this.otpService.sendQuietly(cleanEmail, OtpType.PASSWORD_RESET);
     }
-    return { message: 'If an account exists for this email, a reset code has been sent.' };
   }
 
-  async verifyResetCode(dto: VerifyResetCodeDto): Promise<{ message: string; resetToken: string }> {
+  async verifyResetCode(dto: VerifyResetCodeDto): Promise<{ resetToken: string }> {
     const cleanEmail = dto.email.toLowerCase().trim();
 
     await this.otpService.verifyOtp(cleanEmail, dto.code, OtpType.PASSWORD_RESET);
 
     const user = await this.userRepository.findOne({ where: { email: cleanEmail } });
     if (!user) {
-      throw new CustomErrorException(RESPONSE_CODES.USER_NOT_FOUND);
+      throw new NotFoundAppException(ErrorCode.AUTH_USER_NOT_FOUND);
     }
 
     const resetToken = this.jwtService.sign(
@@ -87,13 +86,10 @@ export class PasswordService {
       },
     );
 
-    return {
-      message: 'Reset code verified successfully.',
-      resetToken,
-    };
+    return { resetToken };
   }
 
-  async resetPassword(dto: ResetPasswordDto): Promise<{ message: string }> {
+  async resetPassword(dto: ResetPasswordDto): Promise<void> {
     let payload: { sub: string; email: string; purpose: string; tokenVersion?: number };
 
     try {
@@ -107,33 +103,26 @@ export class PasswordService {
       });
 
       if (payload.purpose !== 'password_reset') {
-        throw new CustomErrorException(RESPONSE_CODES.UNAUTHORIZED, {
-          message: 'Invalid reset token purpose.',
-        });
+        throw new UnauthorizedAppException(ErrorCode.AUTH_RESET_SESSION_INVALID);
       }
     } catch (err) {
-      if (err instanceof CustomErrorException) throw err;
-      throw new CustomErrorException(RESPONSE_CODES.TOKEN_EXPIRED, {
-        message: 'Reset session expired or invalid. Please request a new code.',
-      });
+      if (err instanceof AppException) throw err;
+      throw new UnauthorizedAppException(ErrorCode.AUTH_RESET_SESSION_INVALID);
     }
 
     const user = await this.userRepository.findOne({ where: { id: payload.sub } });
     if (!user) {
-      throw new CustomErrorException(RESPONSE_CODES.USER_NOT_FOUND);
+      throw new NotFoundAppException(ErrorCode.AUTH_USER_NOT_FOUND);
     }
     // Single use: a successful reset bumps tokenVersion (logoutAll), which voids this token.
     if (payload.tokenVersion !== user.tokenVersion) {
-      throw new CustomErrorException(RESPONSE_CODES.TOKEN_EXPIRED, {
-        message: 'Reset session expired or invalid. Please request a new code.',
-      });
+      throw new UnauthorizedAppException(ErrorCode.AUTH_RESET_SESSION_INVALID);
     }
 
     user.passwordHash = await bcrypt.hash(dto.newPassword, this.configService.saltRoundsPassword);
     await this.userRepository.save(user);
 
     await this.authTokensService.logoutAll(user.id);
-    return { message: 'Password reset successfully. You can now log in with your new password.' };
   }
 
   async linkAccount(dto: LinkAccountDto): Promise<AuthResponse> {
@@ -147,7 +136,7 @@ export class PasswordService {
     });
 
     if (!user) {
-      throw new CustomErrorException(RESPONSE_CODES.USER_NOT_FOUND);
+      throw new NotFoundAppException(ErrorCode.AUTH_USER_NOT_FOUND);
     }
 
     user.passwordHash = await bcrypt.hash(dto.password, this.configService.saltRoundsPassword);

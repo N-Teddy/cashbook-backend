@@ -1,10 +1,15 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import Decimal from 'decimal.js';
 import { EntityManager, Repository } from 'typeorm';
+import { ErrorCode } from '../../../common/constants/error-codes';
 import { DEFAULT_SYNC_STATUS } from '../../../common/constants/sync-status.constants';
 import { SharedFundEntryType } from '../../../common/enums/shared-fund-entry-type.enum';
 import { SharedFundStatus } from '../../../common/enums/shared-fund-status.enum';
+import {
+  BadRequestAppException,
+  NotFoundAppException,
+} from '../../../common/exceptions/app.exception';
 import { AccountEntity } from '../../../database/entities/account.entity';
 import { FundEntity } from '../../../database/entities/fund.entity';
 import { ProfileEntity } from '../../../database/entities/profile.entity';
@@ -137,7 +142,7 @@ export class SharedFundsService {
     });
 
     if (!sharedFund) {
-      throw new NotFoundException(`Shared fund with ID '${id}' not found`);
+      throw new NotFoundAppException(ErrorCode.SHARED_FUND_NOT_FOUND);
     }
 
     return this.calculateStats(sharedFund);
@@ -156,7 +161,7 @@ export class SharedFundsService {
         where: { id: dto.defaultAccountId, profileId: creatorProfileId },
       }))
     ) {
-      throw new NotFoundException(`Account with ID '${dto.defaultAccountId}' not found`);
+      throw new NotFoundAppException(ErrorCode.SHARED_FUND_ACCOUNT_NOT_FOUND);
     }
     if (
       dto.fundId &&
@@ -164,7 +169,7 @@ export class SharedFundsService {
         where: { id: dto.fundId, profileId: creatorProfileId },
       }))
     ) {
-      throw new NotFoundException(`Fund with ID '${dto.fundId}' not found`);
+      throw new NotFoundAppException(ErrorCode.SHARED_FUND_LINKED_FUND_NOT_FOUND);
     }
     const sharedFund = this.sharedFundRepository.create({
       creatorProfileId,
@@ -201,17 +206,18 @@ export class SharedFundsService {
       dto.status !== sharedFund.status &&
       !ALLOWED_STATUS_CHANGES[sharedFund.status].includes(dto.status)
     ) {
-      throw new BadRequestException(
-        `A shared fund cannot go from '${sharedFund.status}' to '${dto.status}'.`,
-      );
+      throw new BadRequestAppException(ErrorCode.SHARED_FUND_INVALID_STATUS_TRANSITION, {
+        from: sharedFund.status,
+        to: dto.status,
+      });
     }
 
     if (dto.status === SharedFundStatus.CLOSED && sharedFund.status !== SharedFundStatus.CLOSED) {
       const remainingBalance = sharedFund.currentBalance ?? 0;
       if (remainingBalance > 0) {
-        throw new BadRequestException(
-          `Cannot close shared fund with remaining balance of ${remainingBalance.toFixed(2)}. Please distribute or refund contributions first.`,
-        );
+        throw new BadRequestAppException(ErrorCode.SHARED_FUND_NON_ZERO_CLOSURE, {
+          balance: remainingBalance.toFixed(2),
+        });
       }
     }
 
@@ -233,7 +239,7 @@ export class SharedFundsService {
     const sharedFund = await this.findOne(creatorProfileId, id);
 
     if (sharedFund.status === SharedFundStatus.CLOSED) {
-      throw new BadRequestException('Cannot cancel a closed shared fund.');
+      throw new BadRequestAppException(ErrorCode.SHARED_FUND_CANCEL_CLOSED);
     }
 
     sharedFund.status = SharedFundStatus.CANCELLED;
@@ -265,17 +271,14 @@ export class SharedFundsService {
    * Soft deletes a shared fund.
    * UC-407: Cannot delete if transaction history exists.
    */
-  async delete(creatorProfileId: string, id: string): Promise<{ message: string }> {
+  async delete(creatorProfileId: string, id: string): Promise<void> {
     await this.findOne(creatorProfileId, id);
 
     const count = await this.contributionRepository.count({ where: { sharedFundId: id } });
     if (count > 0) {
-      throw new BadRequestException(
-        'This fund contains transaction history and cannot be deleted. You can archive or cancel it instead.',
-      );
+      throw new BadRequestAppException(ErrorCode.SHARED_FUND_DELETE_HAS_TRANSACTIONS);
     }
 
     await this.sharedFundRepository.softDelete(id);
-    return { message: 'Shared fund deleted successfully' };
   }
 }

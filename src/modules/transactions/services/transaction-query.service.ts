@@ -1,6 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository } from 'typeorm';
+import { ErrorCode } from '../../../common/constants/error-codes';
+import { NotFoundAppException } from '../../../common/exceptions/app.exception';
 import { applyPagination } from '../../../common/utils/pagination.util';
 import { endDateExclusive } from '../../../common/utils/time.util';
 import { TransactionEntity } from '../../../database/entities';
@@ -159,7 +161,7 @@ export class TransactionQueryService {
     });
 
     if (!transaction) {
-      throw new NotFoundException(`Transaction with ID '${id}' not found`);
+      throw new NotFoundAppException(ErrorCode.TRANSACTION_NOT_FOUND);
     }
 
     return transaction;

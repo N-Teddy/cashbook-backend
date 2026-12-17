@@ -22,8 +22,10 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { SuccessCode } from '../../../common/constants/success-codes';
 import { ActiveProfile } from '../../../common/decorators/active-profile.decorator';
 import { ProfileScoped } from '../../../common/decorators/profile-scoped.decorator';
+import { OperationResult, operationResult } from '../../../common/interfaces/operation-result';
 import { PlaceEntity } from '../../../database/entities/place.entity';
 import { CreatePlaceDto } from '../dto/create-place.dto';
 import { QueryPlacesDto } from '../dto/query-places.dto';
@@ -71,8 +73,11 @@ export class PlacesController {
   async create(
     @ActiveProfile() profileId: string,
     @Body() dto: CreatePlaceDto,
-  ): Promise<PlaceEntity> {
-    return this.placesService.create(profileId, dto);
+  ): Promise<OperationResult<PlaceEntity>> {
+    return operationResult(
+      await this.placesService.create(profileId, dto),
+      SuccessCode.PLACE_CREATED,
+    );
   }
 
   @Patch(':id')
@@ -83,8 +88,11 @@ export class PlacesController {
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdatePlaceDto,
-  ): Promise<PlaceEntity> {
-    return this.placesService.update(profileId, id, dto);
+  ): Promise<OperationResult<PlaceEntity>> {
+    return operationResult(
+      await this.placesService.update(profileId, id, dto),
+      SuccessCode.PLACE_UPDATED,
+    );
   }
 
   @Post(':id/archive')
@@ -95,8 +103,11 @@ export class PlacesController {
   async archive(
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<PlaceEntity> {
-    return this.placesService.archive(profileId, id);
+  ): Promise<OperationResult<PlaceEntity>> {
+    return operationResult(
+      await this.placesService.archive(profileId, id),
+      SuccessCode.PLACE_ARCHIVED,
+    );
   }
 
   @Post(':id/unarchive')
@@ -107,8 +118,11 @@ export class PlacesController {
   async unarchive(
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<PlaceEntity> {
-    return this.placesService.unarchive(profileId, id);
+  ): Promise<OperationResult<PlaceEntity>> {
+    return operationResult(
+      await this.placesService.unarchive(profileId, id),
+      SuccessCode.PLACE_UNARCHIVED,
+    );
   }
 
   @Delete(':id')
@@ -119,8 +133,9 @@ export class PlacesController {
   async delete(
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<{ message: string }> {
-    return this.placesService.delete(profileId, id);
+  ): Promise<OperationResult<null>> {
+    await this.placesService.delete(profileId, id);
+    return operationResult(null, SuccessCode.PLACE_DELETED);
   }
 
   @Post(':id/image')
@@ -140,7 +155,10 @@ export class PlacesController {
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
     @UploadedFile() file: Express.Multer.File,
-  ): Promise<PlaceEntity> {
-    return this.placesService.uploadImage(profileId, id, file);
+  ): Promise<OperationResult<PlaceEntity>> {
+    return operationResult(
+      await this.placesService.uploadImage(profileId, id, file),
+      SuccessCode.PLACE_IMAGE_UPLOADED,
+    );
   }
 }

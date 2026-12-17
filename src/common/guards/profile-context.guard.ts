@@ -1,11 +1,16 @@
-import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
+import { CanActivate, ExecutionContext, HttpStatus, Injectable } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 import { DataSource } from 'typeorm';
 import { ProfileEntity } from '../../database/entities/profile.entity';
 import { UserEntity } from '../../database/entities/user.entity';
 import { AppConfigService } from '../config/config.service';
-import { RESPONSE_CODES } from '../constants/response-codes';
-import { CustomErrorException } from '../exceptions/custom-error.exception';
+import { ErrorCode } from '../constants/error-codes';
+import {
+  AppException,
+  BadRequestAppException,
+  ForbiddenAppException,
+  UnauthorizedAppException,
+} from '../exceptions/app.exception';
 import { isProfileUnlockValid } from '../utils/profile-unlock.util';
 
 @Injectable()
@@ -20,17 +25,17 @@ export class ProfileContextGuard implements CanActivate {
     const user = request.user as UserEntity;
 
     if (!user) {
-      throw new CustomErrorException(RESPONSE_CODES.UNAUTHORIZED);
+      throw new UnauthorizedAppException(ErrorCode.UNAUTHORIZED);
     }
 
     const headerVal = request.headers['x-profile-id'] || request.headers['X-Profile-ID'];
     const profileId = Array.isArray(headerVal) ? headerVal[0] : headerVal;
 
     if (!profileId) {
-      throw new CustomErrorException(RESPONSE_CODES.PROFILE_HEADER_MISSING);
+      throw new BadRequestAppException(ErrorCode.PROFILE_HEADER_MISSING);
     }
     if (!isUUID(profileId)) {
-      throw new CustomErrorException(RESPONSE_CODES.PROFILE_ACCESS_DENIED);
+      throw new ForbiddenAppException(ErrorCode.PROFILE_ACCESS_DENIED);
     }
 
     const profile = await this.dataSource
@@ -41,7 +46,7 @@ export class ProfileContextGuard implements CanActivate {
       .getOne();
 
     if (!profile) {
-      throw new CustomErrorException(RESPONSE_CODES.PROFILE_ACCESS_DENIED);
+      throw new ForbiddenAppException(ErrorCode.PROFILE_ACCESS_DENIED);
     }
 
     if (profile.isLockEnabled && profile.pinHash) {
@@ -53,7 +58,7 @@ export class ProfileContextGuard implements CanActivate {
         profile.id,
         profile.pinHash,
       );
-      if (!unlocked) throw new CustomErrorException(RESPONSE_CODES.PROFILE_LOCKED);
+      if (!unlocked) throw new AppException(ErrorCode.PROFILE_LOCKED, HttpStatus.LOCKED);
     }
     delete profile.pinHash;
 

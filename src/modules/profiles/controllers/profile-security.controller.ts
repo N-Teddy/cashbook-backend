@@ -9,8 +9,10 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { SuccessCode } from '../../../common/constants/success-codes';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
+import { OperationResult, operationResult } from '../../../common/interfaces/operation-result';
 import { UserEntity } from '../../../database/entities/user.entity';
 import { ChangePinDto } from '../dto/change-pin.dto';
 import { ResetPinDto } from '../dto/reset-pin.dto';
@@ -32,8 +34,11 @@ export class ProfileSecurityController {
     @CurrentUser() user: UserEntity,
     @Param('id', ParseUUIDPipe) profileId: string,
     @Body() dto: VerifyPinDto,
-  ): Promise<{ valid: boolean; unlockToken?: string }> {
-    return this.profilePinService.verifyPin(user, profileId, dto);
+  ): Promise<OperationResult<{ valid: boolean; unlockToken?: string }>> {
+    return operationResult(
+      await this.profilePinService.verifyPin(user, profileId, dto),
+      SuccessCode.PROFILE_UNLOCKED,
+    );
   }
 
   @Post(':id/change-pin')
@@ -44,8 +49,9 @@ export class ProfileSecurityController {
     @CurrentUser() user: UserEntity,
     @Param('id', ParseUUIDPipe) profileId: string,
     @Body() dto: ChangePinDto,
-  ): Promise<{ message: string }> {
-    return this.profilePinService.changePin(user.id, profileId, dto);
+  ): Promise<OperationResult<null>> {
+    await this.profilePinService.changePin(user.id, profileId, dto);
+    return operationResult(null, SuccessCode.PROFILE_PIN_UPDATED);
   }
 
   @Post(':id/forgot-pin')
@@ -55,8 +61,9 @@ export class ProfileSecurityController {
   async forgotPin(
     @CurrentUser() user: UserEntity,
     @Param('id', ParseUUIDPipe) profileId: string,
-  ): Promise<{ message: string }> {
-    return this.profilePinService.forgotPin(user, profileId);
+  ): Promise<OperationResult<null>> {
+    await this.profilePinService.forgotPin(user, profileId);
+    return operationResult(null, SuccessCode.PROFILE_PIN_RESET_CODE_SENT);
   }
 
   @Post(':id/reset-pin')
@@ -67,7 +74,8 @@ export class ProfileSecurityController {
     @CurrentUser() user: UserEntity,
     @Param('id', ParseUUIDPipe) profileId: string,
     @Body() dto: ResetPinDto,
-  ): Promise<{ message: string }> {
-    return this.profilePinService.resetPin(user, profileId, dto);
+  ): Promise<OperationResult<null>> {
+    await this.profilePinService.resetPin(user, profileId, dto);
+    return operationResult(null, SuccessCode.PROFILE_PIN_RESET);
   }
 }

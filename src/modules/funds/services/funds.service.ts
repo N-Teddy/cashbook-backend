@@ -1,8 +1,13 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, Repository } from 'typeorm';
+import { ErrorCode } from '../../../common/constants/error-codes';
 import { DEFAULT_SYNC_STATUS } from '../../../common/constants/sync-status.constants';
 import { TransactionType } from '../../../common/enums/transaction-type.enum';
+import {
+  BadRequestAppException,
+  NotFoundAppException,
+} from '../../../common/exceptions/app.exception';
 import { AccountEntity, FundEntity, TransactionEntity } from '../../../database/entities';
 import { saveLinkedPair } from '../../ledger/linked-pair.util';
 import { LedgerService } from '../../ledger/services/ledger.service';
@@ -60,7 +65,7 @@ export class FundsService {
     });
 
     if (!fund) {
-      throw new NotFoundException(`Logical fund with ID '${id}' not found`);
+      throw new NotFoundAppException(ErrorCode.FUND_NOT_FOUND);
     }
 
     fund.currentBalance = await this.ledgerService.getFundBalance(profileId, id);
@@ -105,9 +110,7 @@ export class FundsService {
       // Handle optional initial funding
       if (dto.initialAmount !== undefined && dto.initialAmount > 0) {
         if (!dto.sourceAccountId) {
-          throw new BadRequestException(
-            'sourceAccountId is required when initialAmount is specified',
-          );
+          throw new BadRequestAppException(ErrorCode.FUND_SOURCE_ACCOUNT_REQUIRED);
         }
 
         const sourceAccount = await manager.findOne(AccountEntity, {
@@ -115,9 +118,7 @@ export class FundsService {
         });
 
         if (!sourceAccount) {
-          throw new NotFoundException(
-            `Source account with ID '${dto.sourceAccountId}' not found or is archived`,
-          );
+          throw new NotFoundAppException(ErrorCode.ACCOUNT_NOT_FOUND);
         }
 
         let sourceFund: FundEntity | null = null;
@@ -127,9 +128,7 @@ export class FundsService {
           });
 
           if (!sourceFund) {
-            throw new NotFoundException(
-              `Source fund with ID '${dto.sourceFundId}' not found or is archived`,
-            );
+            throw new NotFoundAppException(ErrorCode.FUND_NOT_FOUND);
           }
         }
         // No sourceFundId: the money comes from the account's unassigned cash, never from another fund.
@@ -163,9 +162,11 @@ export class FundsService {
           );
 
           if (unassigned < initialAmount) {
-            throw new BadRequestException(
-              `Not enough unassigned cash in account '${sourceAccount.name}' (${unassigned} ${sourceAccount.currency} not held by any fund). Pass sourceFundId to fund it from an existing fund.`,
-            );
+            throw new BadRequestAppException(ErrorCode.FUND_INSUFFICIENT_UNASSIGNED_CASH, {
+              account: sourceAccount.name,
+              available: unassigned,
+              currency: sourceAccount.currency,
+            });
           }
 
           // Net-zero on the account: TRANSFER without fund out, CONTRIBUTION into this fund in.
@@ -200,7 +201,7 @@ export class FundsService {
       });
 
       if (!fund) {
-        throw new NotFoundException(`Logical fund with ID '${id}' not found`);
+        throw new NotFoundAppException(ErrorCode.FUND_NOT_FOUND);
       }
 
       if (dto.isDefault && !fund.isDefault) {
@@ -211,9 +212,7 @@ export class FundsService {
           where: { profileId, archivedAt: IsNull() },
         });
         if (activeCount > 1) {
-          throw new BadRequestException(
-            'Cannot unset default fund directly. Set another fund as default first.',
-          );
+          throw new BadRequestAppException(ErrorCode.FUND_DEFAULT_REQUIRED);
         }
       }
 
@@ -239,11 +238,11 @@ export class FundsService {
       });
 
       if (!fund) {
-        throw new NotFoundException(`Logical fund with ID '${id}' not found`);
+        throw new NotFoundAppException(ErrorCode.FUND_NOT_FOUND);
       }
 
       if (fund.archivedAt) {
-        throw new BadRequestException('Archived funds cannot be set as default.');
+        throw new BadRequestAppException(ErrorCode.FUND_ARCHIVED_CANNOT_BE_DEFAULT);
       }
 
       if (!fund.isDefault) {
@@ -305,16 +304,14 @@ export class FundsService {
     const fund = await this.findOne(profileId, id);
 
     if (fund.isDefault) {
-      throw new BadRequestException(
-        'Default fund cannot be archived. Please set another default fund first.',
-      );
+      throw new BadRequestAppException(ErrorCode.FUND_DEFAULT_CANNOT_ARCHIVE);
     }
 
     const currentBalance = fund.currentBalance ?? 0;
     if (currentBalance !== 0) {
-      throw new BadRequestException(
-        `Cannot archive logical fund with non-zero balance (${currentBalance.toFixed(2)}). Reallocate or expense remaining balance to zero before proceeding.`,
-      );
+      throw new BadRequestAppException(ErrorCode.FUND_NON_ZERO_BALANCE_ARCHIVE, {
+        balance: currentBalance.toFixed(2),
+      });
     }
 
     fund.archivedAt = new Date();
@@ -341,20 +338,18 @@ export class FundsService {
    * 1. Default fund cannot be deleted.
    * 2. Zero-balance constraint: Fund balance must be 0 before deleting.
    */
-  async delete(profileId: string, id: string): Promise<{ message: string }> {
+  async delete(profileId: string, id: string): Promise<void> {
     const fund = await this.findOne(profileId, id);
 
     if (fund.isDefault) {
-      throw new BadRequestException(
-        'Default fund cannot be deleted. Please set another default fund first.',
-      );
+      throw new BadRequestAppException(ErrorCode.FUND_DEFAULT_CANNOT_DELETE);
     }
 
     const currentBalance = fund.currentBalance ?? 0;
     if (currentBalance !== 0) {
-      throw new BadRequestException(
-        `Cannot delete logical fund with non-zero balance (${currentBalance.toFixed(2)}). Reallocate or expense remaining balance to zero before proceeding.`,
-      );
+      throw new BadRequestAppException(ErrorCode.FUND_NON_ZERO_BALANCE_DELETE, {
+        balance: currentBalance.toFixed(2),
+      });
     }
 
     // Invariant: Entities with transaction history must be archived, never deleted.
@@ -362,12 +357,12 @@ export class FundsService {
       where: { fundId: id },
     });
     if (txCount > 0) {
-      throw new BadRequestException(
-        `Cannot delete logical fund '${fund.name}' because it has ${txCount} associated transaction(s). Please archive it instead to preserve financial history.`,
-      );
+      throw new BadRequestAppException(ErrorCode.FUND_HAS_TRANSACTIONS, {
+        name: fund.name,
+        count: txCount,
+      });
     }
 
     await this.fundRepository.softDelete(id);
-    return { message: 'Logical fund deleted successfully' };
   }
 }

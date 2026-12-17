@@ -1,12 +1,8 @@
-import {
-  BadRequestException,
-  Injectable,
-  InternalServerErrorException,
-  Logger,
-  OnModuleInit,
-} from '@nestjs/common';
+import { HttpStatus, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { v2 as cloudinary, UploadApiResponse } from 'cloudinary';
 import { AppConfigService } from '../../../common/config/config.service';
+import { ErrorCode } from '../../../common/constants/error-codes';
+import { AppException, BadRequestAppException } from '../../../common/exceptions/app.exception';
 
 export interface UploadResult {
   url: string;
@@ -60,7 +56,7 @@ export class UploadService implements OnModuleInit {
     imagesOnly = false,
   ): Promise<UploadResult> {
     if (!file?.buffer) {
-      throw new BadRequestException('No file provided for upload');
+      throw new BadRequestAppException(ErrorCode.UPLOAD_FILE_MISSING);
     }
 
     const { mimetype, size } = file;
@@ -69,29 +65,27 @@ export class UploadService implements OnModuleInit {
     const isDocument = ALLOWED_DOCUMENT_TYPES.includes(mimetype);
 
     if (imagesOnly && !isImage) {
-      throw new BadRequestException(
-        `Unsupported file type: ${mimetype}. Allowed types: images (JPEG, PNG, WebP, GIF).`,
-      );
+      throw new BadRequestAppException(ErrorCode.UPLOAD_IMAGE_TYPE_UNSUPPORTED, undefined, {
+        mimetype,
+      });
     }
     if (!isImage && !isDocument) {
-      throw new BadRequestException(
-        `Unsupported file type: ${mimetype}. Allowed types: images (JPEG, PNG, WebP, GIF) and documents (PDF, DOC, DOCX).`,
-      );
+      throw new BadRequestAppException(ErrorCode.UPLOAD_FILE_TYPE_UNSUPPORTED, undefined, {
+        mimetype,
+      });
     }
     if (!MAGIC[mimetype](file.buffer)) {
-      throw new BadRequestException(`File content does not match its declared type (${mimetype}).`);
+      throw new BadRequestAppException(ErrorCode.UPLOAD_FILE_CONTENT_MISMATCH, undefined, {
+        mimetype,
+      });
     }
 
     if (isImage && size > MAX_IMAGE_SIZE) {
-      throw new BadRequestException(
-        `Image size exceeds maximum allowed limit of 5MB (Received: ${(size / (1024 * 1024)).toFixed(2)}MB)`,
-      );
+      throw new BadRequestAppException(ErrorCode.UPLOAD_IMAGE_TOO_LARGE, undefined, { size });
     }
 
     if (isDocument && size > MAX_DOCUMENT_SIZE) {
-      throw new BadRequestException(
-        `Document size exceeds maximum allowed limit of 10MB (Received: ${(size / (1024 * 1024)).toFixed(2)}MB)`,
-      );
+      throw new BadRequestAppException(ErrorCode.UPLOAD_DOCUMENT_TOO_LARGE, undefined, { size });
     }
 
     const resourceType = isImage ? 'image' : 'raw';
@@ -105,11 +99,16 @@ export class UploadService implements OnModuleInit {
         (error, result: UploadApiResponse) => {
           if (error) {
             this.logger.error(`Cloudinary upload failed: ${error.message}`, error.stack);
-            return reject(new InternalServerErrorException(`File upload failed: ${error.message}`));
+            return reject(
+              new AppException(ErrorCode.UPLOAD_FAILED, {
+                status: HttpStatus.INTERNAL_SERVER_ERROR,
+                cause: error,
+              }),
+            );
           }
           if (!result) {
             return reject(
-              new InternalServerErrorException('Cloudinary upload returned empty response'),
+              new AppException(ErrorCode.UPLOAD_FAILED, HttpStatus.INTERNAL_SERVER_ERROR),
             );
           }
 

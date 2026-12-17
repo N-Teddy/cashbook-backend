@@ -1,7 +1,9 @@
 import { Body, Controller, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { SuccessCode } from '../../../common/constants/success-codes';
 import { ActiveProfile } from '../../../common/decorators/active-profile.decorator';
 import { ProfileScoped } from '../../../common/decorators/profile-scoped.decorator';
+import { OperationResult, operationResult } from '../../../common/interfaces/operation-result';
 import { SharedFundContributionEntity } from '../../../database/entities/shared-fund-contribution.entity';
 import { CreateContributionDto, RecordWithdrawalDto, RefundContributionDto } from '../dto';
 import { SharedFundsTransactionsService } from '../services/shared-funds-transactions.service';
@@ -19,8 +21,11 @@ export class SharedFundsTransactionsController {
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: CreateContributionDto,
-  ): Promise<SharedFundContributionEntity> {
-    return this.sharedFundsTransactionsService.addContribution(profileId, id, dto);
+  ): Promise<OperationResult<SharedFundContributionEntity>> {
+    return operationResult(
+      await this.sharedFundsTransactionsService.addContribution(profileId, id, dto),
+      SuccessCode.SHARED_FUND_CONTRIBUTION_ADDED,
+    );
   }
 
   @Post(':id/withdrawals')
@@ -32,8 +37,11 @@ export class SharedFundsTransactionsController {
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: RecordWithdrawalDto,
-  ): Promise<{ message: string; sharedFundId: string; amount: number }> {
-    return this.sharedFundsTransactionsService.recordWithdrawal(profileId, id, dto);
+  ): Promise<OperationResult<{ sharedFundId: string; amount: number }>> {
+    return operationResult(
+      await this.sharedFundsTransactionsService.recordWithdrawal(profileId, id, dto),
+      SuccessCode.SHARED_FUND_WITHDRAWAL_RECORDED,
+    );
   }
 
   @Post(':id/contributions/:cid/refund')
@@ -47,7 +55,10 @@ export class SharedFundsTransactionsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Param('cid', ParseUUIDPipe) cid: string,
     @Body() dto: RefundContributionDto,
-  ): Promise<SharedFundContributionEntity> {
-    return this.sharedFundsTransactionsService.refundContribution(profileId, id, cid, dto);
+  ): Promise<OperationResult<SharedFundContributionEntity>> {
+    return operationResult(
+      await this.sharedFundsTransactionsService.refundContribution(profileId, id, cid, dto),
+      SuccessCode.SHARED_FUND_CONTRIBUTION_REFUNDED,
+    );
   }
 }

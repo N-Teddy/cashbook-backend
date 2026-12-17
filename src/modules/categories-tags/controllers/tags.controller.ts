@@ -11,8 +11,10 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { SuccessCode } from '../../../common/constants/success-codes';
 import { ActiveProfile } from '../../../common/decorators/active-profile.decorator';
 import { ProfileScoped } from '../../../common/decorators/profile-scoped.decorator';
+import { OperationResult, operationResult } from '../../../common/interfaces/operation-result';
 import { TagEntity } from '../../../database/entities/tag.entity';
 import { CreateTagDto } from '../dto/create-tag.dto';
 import { QueryTagsDto } from '../dto/query-tags.dto';
@@ -50,8 +52,11 @@ export class TagsController {
   @Post()
   @ApiOperation({ summary: 'Create a new custom tag under active profile' })
   @ApiResponse({ status: 201, description: 'Tag created successfully.' })
-  async create(@ActiveProfile() profileId: string, @Body() dto: CreateTagDto): Promise<TagEntity> {
-    return this.tagsService.create(profileId, dto);
+  async create(
+    @ActiveProfile() profileId: string,
+    @Body() dto: CreateTagDto,
+  ): Promise<OperationResult<TagEntity>> {
+    return operationResult(await this.tagsService.create(profileId, dto), SuccessCode.TAG_CREATED);
   }
 
   @Patch(':slug')
@@ -61,8 +66,11 @@ export class TagsController {
     @ActiveProfile() profileId: string,
     @Param('slug') slug: string,
     @Body() dto: UpdateTagDto,
-  ): Promise<TagEntity> {
-    return this.tagsService.update(profileId, slug, dto);
+  ): Promise<OperationResult<TagEntity>> {
+    return operationResult(
+      await this.tagsService.update(profileId, slug, dto),
+      SuccessCode.TAG_UPDATED,
+    );
   }
 
   @Post(':slug/archive')
@@ -72,8 +80,11 @@ export class TagsController {
   async archive(
     @ActiveProfile() profileId: string,
     @Param('slug') slug: string,
-  ): Promise<TagEntity> {
-    return this.tagsService.archive(profileId, slug);
+  ): Promise<OperationResult<TagEntity>> {
+    return operationResult(
+      await this.tagsService.archive(profileId, slug),
+      SuccessCode.TAG_ARCHIVED,
+    );
   }
 
   @Post(':slug/unarchive')
@@ -83,8 +94,11 @@ export class TagsController {
   async unarchive(
     @ActiveProfile() profileId: string,
     @Param('slug') slug: string,
-  ): Promise<TagEntity> {
-    return this.tagsService.unarchive(profileId, slug);
+  ): Promise<OperationResult<TagEntity>> {
+    return operationResult(
+      await this.tagsService.unarchive(profileId, slug),
+      SuccessCode.TAG_UNARCHIVED,
+    );
   }
 
   @Delete(':slug')
@@ -94,7 +108,8 @@ export class TagsController {
   async delete(
     @ActiveProfile() profileId: string,
     @Param('slug') slug: string,
-  ): Promise<{ message: string }> {
-    return this.tagsService.delete(profileId, slug);
+  ): Promise<OperationResult<null>> {
+    await this.tagsService.delete(profileId, slug);
+    return operationResult(null, SuccessCode.TAG_DELETED);
   }
 }

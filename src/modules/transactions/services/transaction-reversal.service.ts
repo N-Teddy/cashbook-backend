@@ -1,8 +1,13 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, In, Repository } from 'typeorm';
+import { ErrorCode } from '../../../common/constants/error-codes';
 import { DEFAULT_SYNC_STATUS } from '../../../common/constants/sync-status.constants';
 import { TransactionType } from '../../../common/enums/transaction-type.enum';
+import {
+  BadRequestAppException,
+  NotFoundAppException,
+} from '../../../common/exceptions/app.exception';
 import {
   AccountEntity,
   TransactionEntity,
@@ -40,15 +45,15 @@ export class TransactionReversalService {
       });
 
       if (!original) {
-        throw new NotFoundException(`Transaction with ID '${id}' not found`);
+        throw new NotFoundAppException(ErrorCode.TRANSACTION_NOT_FOUND);
       }
 
       if (original.isReversed) {
-        throw new BadRequestException('Transaction is already reversed.');
+        throw new BadRequestAppException(ErrorCode.TRANSACTION_ALREADY_REVERSED);
       }
 
       if (original.reversesTransactionId) {
-        throw new BadRequestException('Cannot reverse a transaction that is itself a reversal.');
+        throw new BadRequestAppException(ErrorCode.TRANSACTION_CANNOT_REVERSE_REVERSAL);
       }
 
       // A transfer is two records; reversing only one leg would create or destroy money.
@@ -85,8 +90,10 @@ export class TransactionReversalService {
       const after = await this.balancesOf(profileId, accountIds, fundIds, manager);
       for (const [key, value] of after) {
         if (value < 0 && value < (before.get(key) ?? 0)) {
-          throw new BadRequestException(
-            `Insufficient balance to reverse this transaction: the money has already been spent (${key.split(':')[0]} would go to ${value}).`,
+          throw new BadRequestAppException(
+            ErrorCode.TRANSACTION_REVERSAL_INSUFFICIENT_BALANCE,
+            undefined,
+            { balance: key.split(':')[0], wouldBe: String(value) },
           );
         }
       }

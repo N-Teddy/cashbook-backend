@@ -12,8 +12,11 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { SuccessCode } from '../../../common/constants/success-codes';
 import { ActiveProfile } from '../../../common/decorators/active-profile.decorator';
 import { ProfileScoped } from '../../../common/decorators/profile-scoped.decorator';
+import { SharedFundStatus } from '../../../common/enums/shared-fund-status.enum';
+import { OperationResult, operationResult } from '../../../common/interfaces/operation-result';
 import { SharedFundEntity } from '../../../database/entities/shared-fund.entity';
 import { CreateSharedFundDto } from '../dto/create-shared-fund.dto';
 import { QuerySharedFundsDto } from '../dto/query-shared-funds.dto';
@@ -54,8 +57,11 @@ export class SharedFundsController {
   async create(
     @ActiveProfile() profileId: string,
     @Body() dto: CreateSharedFundDto,
-  ): Promise<SharedFundEntity> {
-    return this.sharedFundsService.create(profileId, dto);
+  ): Promise<OperationResult<SharedFundEntity>> {
+    return operationResult(
+      await this.sharedFundsService.create(profileId, dto),
+      SuccessCode.SHARED_FUND_CREATED,
+    );
   }
 
   @Patch(':id')
@@ -67,8 +73,12 @@ export class SharedFundsController {
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateSharedFundDto,
-  ): Promise<SharedFundEntity> {
-    return this.sharedFundsService.update(profileId, id, dto);
+  ): Promise<OperationResult<SharedFundEntity>> {
+    const successCode =
+      dto.status === SharedFundStatus.CLOSED
+        ? SuccessCode.SHARED_FUND_CLOSED
+        : SuccessCode.SHARED_FUND_UPDATED;
+    return operationResult(await this.sharedFundsService.update(profileId, id, dto), successCode);
   }
 
   @Post(':id/cancel')
@@ -83,8 +93,11 @@ export class SharedFundsController {
   async cancel(
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<SharedFundEntity> {
-    return this.sharedFundsService.cancel(profileId, id);
+  ): Promise<OperationResult<SharedFundEntity>> {
+    return operationResult(
+      await this.sharedFundsService.cancel(profileId, id),
+      SuccessCode.SHARED_FUND_CANCELLED,
+    );
   }
 
   @Post(':id/archive')
@@ -95,8 +108,11 @@ export class SharedFundsController {
   async archive(
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<SharedFundEntity> {
-    return this.sharedFundsService.archive(profileId, id);
+  ): Promise<OperationResult<SharedFundEntity>> {
+    return operationResult(
+      await this.sharedFundsService.archive(profileId, id),
+      SuccessCode.SHARED_FUND_ARCHIVED,
+    );
   }
 
   @Post(':id/unarchive')
@@ -107,8 +123,11 @@ export class SharedFundsController {
   async unarchive(
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<SharedFundEntity> {
-    return this.sharedFundsService.unarchive(profileId, id);
+  ): Promise<OperationResult<SharedFundEntity>> {
+    return operationResult(
+      await this.sharedFundsService.unarchive(profileId, id),
+      SuccessCode.SHARED_FUND_UNARCHIVED,
+    );
   }
 
   @Delete(':id')
@@ -119,7 +138,8 @@ export class SharedFundsController {
   async delete(
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<{ message: string }> {
-    return this.sharedFundsService.delete(profileId, id);
+  ): Promise<OperationResult<null>> {
+    await this.sharedFundsService.delete(profileId, id);
+    return operationResult(null, SuccessCode.SHARED_FUND_DELETED);
   }
 }

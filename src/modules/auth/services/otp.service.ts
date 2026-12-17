@@ -1,12 +1,16 @@
 import { randomInt } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
 import { MoreThan, Repository } from 'typeorm';
 import { AppConfigService } from '../../../common/config/config.service';
-import { RESPONSE_CODES } from '../../../common/constants/response-codes';
+import { ErrorCode } from '../../../common/constants/error-codes';
 import { OtpType } from '../../../common/enums/otp-type.enum';
-import { CustomErrorException } from '../../../common/exceptions/custom-error.exception';
+import {
+  AppException,
+  BadRequestAppException,
+  UnauthorizedAppException,
+} from '../../../common/exceptions/app.exception';
 import { EmailOtpEntity } from '../../../database/entities/email-otp.entity';
 import { NotificationsService } from '../../notifications/notifications.service';
 
@@ -32,9 +36,7 @@ export class OtpService {
     });
 
     if (recentOtp) {
-      throw new CustomErrorException(RESPONSE_CODES.TOO_MANY_REQUESTS, {
-        message: 'Please wait 60 seconds before requesting another code.',
-      });
+      throw new AppException(ErrorCode.AUTH_OTP_COOLDOWN, HttpStatus.TOO_MANY_REQUESTS);
     }
 
     await this.otpRepository.update({ email: cleanEmail, type, isUsed: false }, { isUsed: true });
@@ -66,7 +68,7 @@ export class OtpService {
     try {
       await this.generateAndSendOtp(email, type);
     } catch (err) {
-      if (!(err instanceof CustomErrorException && err.getStatus() === 429)) throw err;
+      if (!(err instanceof AppException && err.getStatus() === 429)) throw err;
     }
   }
 
@@ -84,31 +86,25 @@ export class OtpService {
     });
 
     if (!otp) {
-      throw new CustomErrorException(RESPONSE_CODES.BAD_REQUEST, {
-        message: 'No active OTP verification session found.',
-      });
+      throw new BadRequestAppException(ErrorCode.AUTH_OTP_SESSION_NOT_FOUND);
     }
 
     if (otp.expiresAt < new Date()) {
-      throw new CustomErrorException(RESPONSE_CODES.TOKEN_EXPIRED, {
-        message: 'OTP code has expired. Please request a new code.',
-      });
+      throw new UnauthorizedAppException(ErrorCode.AUTH_OTP_EXPIRED);
     }
 
     if (otp.attemptsCount >= 5) {
       otp.isUsed = true;
       await this.otpRepository.save(otp);
-      throw new CustomErrorException(RESPONSE_CODES.TOO_MANY_REQUESTS, {
-        message: 'Too many incorrect attempts. Please request a new code.',
-      });
+      throw new AppException(ErrorCode.AUTH_OTP_TOO_MANY_ATTEMPTS, HttpStatus.TOO_MANY_REQUESTS);
     }
 
     const isValid = await bcrypt.compare(code, otp.codeHash);
     if (!isValid) {
       otp.attemptsCount += 1;
       await this.otpRepository.save(otp);
-      throw new CustomErrorException(RESPONSE_CODES.INVALID_CREDENTIALS, {
-        message: `Invalid OTP code. ${5 - otp.attemptsCount} attempts remaining.`,
+      throw new UnauthorizedAppException(ErrorCode.AUTH_OTP_INVALID, {
+        attemptsLeft: 5 - otp.attemptsCount,
       });
     }
 

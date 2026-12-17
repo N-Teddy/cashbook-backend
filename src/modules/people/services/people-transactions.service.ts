@@ -1,7 +1,12 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
+import { ErrorCode } from '../../../common/constants/error-codes';
 import { GiftDirection, RepaymentDirection, TransactionType } from '../../../common/enums';
+import {
+  BadRequestAppException,
+  NotFoundAppException,
+} from '../../../common/exceptions/app.exception';
 import {
   AccountEntity,
   PersonEntity,
@@ -47,7 +52,7 @@ export class PeopleTransactionsService {
       where: { id: personId, profileId },
     });
     if (!person) {
-      throw new NotFoundException(`Person with ID '${personId}' not found`);
+      throw new NotFoundAppException(ErrorCode.PERSON_NOT_FOUND);
     }
     return person;
   }
@@ -136,9 +141,11 @@ export class PeopleTransactionsService {
       let giftExcess = 0;
       if (dto.amount > outstanding) {
         if (!dto.overpayment) {
-          throw new BadRequestException(
-            `Repayment of ${dto.amount} is above the outstanding debt of ${outstanding}. Set overpayment to 'gift' or 'new_debt' to say what the extra ${this.currencyService.round(dto.amount - outstanding, account.currency)} is.`,
-          );
+          throw new BadRequestAppException(ErrorCode.PERSON_REPAYMENT_EXCEEDS_DEBT, {
+            amount: dto.amount,
+            outstanding,
+            extra: this.currencyService.round(dto.amount - outstanding, account.currency),
+          });
         }
         if (dto.overpayment === RepaymentOverpayment.GIFT) {
           giftExcess = this.currencyService.round(dto.amount - outstanding, account.currency);
@@ -249,17 +256,18 @@ export class PeopleTransactionsService {
     const debtSummary = await this.ledgerService.getPersonDebtSummary(profileId, personId);
 
     if (debtSummary.netBalance === 0) {
-      throw new BadRequestException(
-        `Person '${person.name}' has no outstanding net debt to write off.`,
-      );
+      throw new BadRequestAppException(ErrorCode.PERSON_NO_DEBT_TO_WRITE_OFF, {
+        name: person.name,
+      });
     }
 
     const outstanding = Math.abs(debtSummary.netBalance);
     let writeOffAmount = dto.amount ?? outstanding;
     if (writeOffAmount > outstanding) {
-      throw new BadRequestException(
-        `Write-off amount (${writeOffAmount}) exceeds outstanding net debt (${outstanding}).`,
-      );
+      throw new BadRequestAppException(ErrorCode.PERSON_WRITE_OFF_EXCEEDS_DEBT, {
+        amount: writeOffAmount,
+        outstanding,
+      });
     }
 
     const profile = await this.profileRepository.findOneOrFail({ where: { id: profileId } });
@@ -269,7 +277,7 @@ export class PeopleTransactionsService {
       order: { isDefault: 'DESC', createdAt: 'ASC' },
     });
     if (!defaultAccount) {
-      throw new NotFoundException(`No active account found for profile '${profileId}'`);
+      throw new NotFoundAppException(ErrorCode.PERSON_NO_ACTIVE_ACCOUNT);
     }
 
     const targetCurrency = profile.currency;

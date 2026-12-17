@@ -1,8 +1,10 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { SuccessCode } from '../../../common/constants/success-codes';
 import { ActiveProfile } from '../../../common/decorators/active-profile.decorator';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { ProfileScoped } from '../../../common/decorators/profile-scoped.decorator';
+import { OperationResult, operationResult } from '../../../common/interfaces/operation-result';
 import { CategoryShareEntity } from '../../../database/entities/category-share.entity';
 import { UserEntity } from '../../../database/entities/user.entity';
 import { ShareEntityDto } from '../dto/share-entity.dto';
@@ -25,8 +27,11 @@ export class CategorySharingController {
     @ActiveProfile() ownerProfileId: string,
     @Param('slug') slug: string,
     @Body() dto: ShareEntityDto,
-  ): Promise<CategoryShareEntity[]> {
-    return this.categorySharingService.share(user.id, ownerProfileId, slug, dto);
+  ): Promise<OperationResult<CategoryShareEntity[]>> {
+    return operationResult(
+      await this.categorySharingService.share(user.id, ownerProfileId, slug, dto),
+      SuccessCode.CATEGORY_SHARING_UPDATED,
+    );
   }
 
   @Get(':slug/shares')

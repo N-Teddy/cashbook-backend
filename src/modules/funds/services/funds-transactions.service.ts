@@ -1,8 +1,13 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, IsNull, Repository } from 'typeorm';
+import { ErrorCode } from '../../../common/constants/error-codes';
 import { DEFAULT_SYNC_STATUS } from '../../../common/constants/sync-status.constants';
 import { TransactionType } from '../../../common/enums/transaction-type.enum';
+import {
+  BadRequestAppException,
+  NotFoundAppException,
+} from '../../../common/exceptions/app.exception';
 import {
   AccountEntity,
   FundEntity,
@@ -44,7 +49,7 @@ export class FundsTransactionsService {
     outerManager?: EntityManager,
   ): Promise<{ outflowTransaction: TransactionEntity; inflowTransaction: TransactionEntity }> {
     if (dto.fromFundId === dto.toFundId) {
-      throw new BadRequestException('Source and destination funds must be different');
+      throw new BadRequestAppException(ErrorCode.FUND_TRANSFER_SAME_FUND);
     }
 
     const txDate = dto.date ? new Date(dto.date) : new Date();
@@ -68,32 +73,28 @@ export class FundsTransactionsService {
         where: { id: dto.fromFundId, profileId, archivedAt: IsNull() },
       });
       if (!fromFund) {
-        throw new NotFoundException(`Source fund '${dto.fromFundId}' not found or is archived`);
+        throw new NotFoundAppException(ErrorCode.FUND_NOT_FOUND);
       }
 
       const toFund = await manager.findOne(FundEntity, {
         where: { id: dto.toFundId, profileId, archivedAt: IsNull() },
       });
       if (!toFund) {
-        throw new NotFoundException(`Destination fund '${dto.toFundId}' not found or is archived`);
+        throw new NotFoundAppException(ErrorCode.FUND_NOT_FOUND);
       }
 
       const fromAccount = await manager.findOne(AccountEntity, {
         where: { id: dto.fromAccountId, profileId, archivedAt: IsNull() },
       });
       if (!fromAccount) {
-        throw new NotFoundException(
-          `Source account '${dto.fromAccountId}' not found or is archived`,
-        );
+        throw new NotFoundAppException(ErrorCode.ACCOUNT_NOT_FOUND);
       }
 
       const toAccount = await manager.findOne(AccountEntity, {
         where: { id: dto.toAccountId, profileId, archivedAt: IsNull() },
       });
       if (!toAccount) {
-        throw new NotFoundException(
-          `Destination account '${dto.toAccountId}' not found or is archived`,
-        );
+        throw new NotFoundAppException(ErrorCode.ACCOUNT_NOT_FOUND);
       }
 
       this.currencyService.assertValidAmount(dto.amount, fromAccount.currency);
@@ -107,9 +108,12 @@ export class FundsTransactionsService {
         manager,
       );
       if (fundBalanceInSourceAccount < dto.amount) {
-        throw new BadRequestException(
-          `Insufficient fund balance in source account. Fund '${fromFund.name}' has ${fundBalanceInSourceAccount} ${fromAccount.currency} in account '${fromAccount.name}', but requested ${dto.amount}`,
-        );
+        throw new BadRequestAppException(ErrorCode.FUND_INSUFFICIENT_BALANCE_IN_ACCOUNT, {
+          fund: fromFund.name,
+          account: fromAccount.name,
+          available: fundBalanceInSourceAccount,
+          currency: fromAccount.currency,
+        });
       }
 
       // If inter-account transfer, check physical source account balance
@@ -117,9 +121,10 @@ export class FundsTransactionsService {
         await this.balanceGuard.assertSpendable(manager, profileId, fromAccount, dto.amount);
 
         if (fromAccount.currency !== toAccount.currency) {
-          throw new BadRequestException(
-            `Currency mismatch between source account (${fromAccount.currency}) and destination account (${toAccount.currency})`,
-          );
+          throw new BadRequestAppException(ErrorCode.ACCOUNT_TRANSFER_CURRENCY_MISMATCH, {
+            from: fromAccount.currency,
+            to: toAccount.currency,
+          });
         }
       }
 
@@ -168,14 +173,14 @@ export class FundsTransactionsService {
       where: { id: fundId, profileId, archivedAt: IsNull() },
     });
     if (!fund) {
-      throw new NotFoundException(`Fund with ID '${fundId}' not found or is archived`);
+      throw new NotFoundAppException(ErrorCode.FUND_NOT_FOUND);
     }
 
     const account = await this.accountRepository.findOne({
       where: { id: dto.accountId, profileId, archivedAt: IsNull() },
     });
     if (!account) {
-      throw new NotFoundException(`Account with ID '${dto.accountId}' not found or is archived`);
+      throw new NotFoundAppException(ErrorCode.ACCOUNT_NOT_FOUND);
     }
 
     let person: PersonEntity | undefined;
@@ -184,7 +189,7 @@ export class FundsTransactionsService {
         where: { id: dto.personId, profileId },
       });
       if (!foundPerson) {
-        throw new NotFoundException(`Person with ID '${dto.personId}' not found`);
+        throw new NotFoundAppException(ErrorCode.PERSON_NOT_FOUND);
       }
       person = foundPerson;
     }
@@ -227,7 +232,7 @@ export class FundsTransactionsService {
         where: { id: fundId, profileId, archivedAt: IsNull() },
       });
       if (!fund) {
-        throw new NotFoundException(`Fund with ID '${fundId}' not found or is archived`);
+        throw new NotFoundAppException(ErrorCode.FUND_NOT_FOUND);
       }
 
       const account = await this.balanceGuard.lockActiveAccount(manager, profileId, dto.accountId);
@@ -245,9 +250,12 @@ export class FundsTransactionsService {
         manager,
       );
       if (fundBalanceInAccount < dto.amount) {
-        throw new BadRequestException(
-          `Insufficient fund balance in account '${account.name}'. Fund '${fund.name}' has ${fundBalanceInAccount} ${account.currency} in this account, but requested ${dto.amount}`,
-        );
+        throw new BadRequestAppException(ErrorCode.FUND_INSUFFICIENT_BALANCE_IN_ACCOUNT, {
+          fund: fund.name,
+          account: account.name,
+          available: fundBalanceInAccount,
+          currency: account.currency,
+        });
       }
 
       let person: PersonEntity | undefined;
@@ -256,7 +264,7 @@ export class FundsTransactionsService {
           where: { id: dto.personId, profileId },
         });
         if (!foundPerson) {
-          throw new NotFoundException(`Person with ID '${dto.personId}' not found`);
+          throw new NotFoundAppException(ErrorCode.PERSON_NOT_FOUND);
         }
         person = foundPerson;
       }

@@ -1,11 +1,16 @@
-import { Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
 import { Repository } from 'typeorm';
 import { AppConfigService } from '../../../common/config/config.service';
-import { RESPONSE_CODES } from '../../../common/constants/response-codes';
+import { ErrorCode } from '../../../common/constants/error-codes';
 import { OtpType } from '../../../common/enums/otp-type.enum';
-import { CustomErrorException } from '../../../common/exceptions/custom-error.exception';
+import {
+  AppException,
+  BadRequestAppException,
+  NotFoundAppException,
+  UnauthorizedAppException,
+} from '../../../common/exceptions/app.exception';
 import { isProfileUnlockValid, signProfileUnlock } from '../../../common/utils/profile-unlock.util';
 import { ProfileEntity } from '../../../database/entities/profile.entity';
 import { UserEntity } from '../../../database/entities/user.entity';
@@ -35,7 +40,7 @@ export class ProfilePinService {
       .where('profile.id = :profileId AND profile.userId = :userId', { profileId, userId })
       .getOne();
     if (!profile) {
-      throw new CustomErrorException(RESPONSE_CODES.PROFILE_NOT_FOUND);
+      throw new NotFoundAppException(ErrorCode.PROFILE_NOT_FOUND);
     }
     return profile;
   }
@@ -51,13 +56,13 @@ export class ProfilePinService {
       profile.id,
       profile.pinHash,
     );
-    if (!ok) throw new CustomErrorException(RESPONSE_CODES.PROFILE_LOCKED);
+    if (!ok) throw new AppException(ErrorCode.PROFILE_LOCKED, HttpStatus.LOCKED);
   }
 
   /** Compares a PIN with a 5-strike, 15-minute lockout. */
   private async checkPin(profile: ProfileEntity, pin: string): Promise<boolean> {
     if (profile.pinLockedUntil && profile.pinLockedUntil > new Date()) {
-      throw new CustomErrorException(RESPONSE_CODES.PIN_ATTEMPTS_EXCEEDED);
+      throw new AppException(ErrorCode.PROFILE_PIN_ATTEMPTS_EXCEEDED, HttpStatus.TOO_MANY_REQUESTS);
     }
     const ok = await bcrypt.compare(pin, profile.pinHash ?? '');
     const attempts = ok ? 0 : (profile.pinFailedAttempts ?? 0) + 1;
@@ -68,7 +73,8 @@ export class ProfilePinService {
         { pinFailedAttempts: lockedUntil ? 0 : attempts, pinLockedUntil: lockedUntil },
       );
     }
-    if (lockedUntil) throw new CustomErrorException(RESPONSE_CODES.PIN_ATTEMPTS_EXCEEDED);
+    if (lockedUntil)
+      throw new AppException(ErrorCode.PROFILE_PIN_ATTEMPTS_EXCEEDED, HttpStatus.TOO_MANY_REQUESTS);
     return ok;
   }
 
@@ -85,9 +91,7 @@ export class ProfilePinService {
     }
 
     if (!(await this.checkPin(profile, dto.pin))) {
-      throw new CustomErrorException(RESPONSE_CODES.INVALID_CREDENTIALS, {
-        message: 'Incorrect profile PIN code.',
-      });
+      throw new UnauthorizedAppException(ErrorCode.PROFILE_PIN_INCORRECT);
     }
 
     const unlockToken = signProfileUnlock(
@@ -100,23 +104,15 @@ export class ProfilePinService {
     return { valid: true, unlockToken };
   }
 
-  async changePin(
-    userId: string,
-    profileId: string,
-    dto: ChangePinDto,
-  ): Promise<{ message: string }> {
+  async changePin(userId: string, profileId: string, dto: ChangePinDto): Promise<void> {
     const profile = await this.findWithPin(userId, profileId);
 
     if (profile.pinHash) {
       if (!dto.oldPin) {
-        throw new CustomErrorException(RESPONSE_CODES.BAD_REQUEST, {
-          message: 'Current profile PIN is required to change PIN.',
-        });
+        throw new BadRequestAppException(ErrorCode.PROFILE_CURRENT_PIN_REQUIRED);
       }
       if (!(await this.checkPin(profile, dto.oldPin))) {
-        throw new CustomErrorException(RESPONSE_CODES.INVALID_CREDENTIALS, {
-          message: 'Incorrect current profile PIN code.',
-        });
+        throw new UnauthorizedAppException(ErrorCode.PROFILE_CURRENT_PIN_INCORRECT);
       }
     }
 
@@ -127,35 +123,23 @@ export class ProfilePinService {
         isLockEnabled: true,
       },
     );
-
-    return { message: 'Profile PIN updated successfully.' };
   }
 
-  async forgotPin(user: UserEntity, profileId: string): Promise<{ message: string }> {
+  async forgotPin(user: UserEntity, profileId: string): Promise<void> {
     const profile = await this.findWithPin(user.id, profileId);
 
     if (!profile.isLockEnabled || !profile.pinHash) {
-      throw new CustomErrorException(RESPONSE_CODES.BAD_REQUEST, {
-        message: 'Security PIN lock is not configured on this profile.',
-      });
+      throw new BadRequestAppException(ErrorCode.PROFILE_PIN_NOT_CONFIGURED);
     }
 
     await this.otpService.generateAndSendOtp(user.email, OtpType.PIN_RESET, profile.id);
-
-    return { message: RESPONSE_CODES.PIN_RESET_OTP_SENT.defaultMessage };
   }
 
-  async resetPin(
-    user: UserEntity,
-    profileId: string,
-    dto: ResetPinDto,
-  ): Promise<{ message: string }> {
+  async resetPin(user: UserEntity, profileId: string, dto: ResetPinDto): Promise<void> {
     const profile = await this.findWithPin(user.id, profileId);
 
     if (!profile.isLockEnabled || !profile.pinHash) {
-      throw new CustomErrorException(RESPONSE_CODES.BAD_REQUEST, {
-        message: 'Security PIN lock is not configured on this profile.',
-      });
+      throw new BadRequestAppException(ErrorCode.PROFILE_PIN_NOT_CONFIGURED);
     }
 
     // Bound to this profile: a code requested for another profile does not work here.
@@ -170,7 +154,5 @@ export class ProfilePinService {
         pinLockedUntil: null,
       },
     );
-
-    return { message: RESPONSE_CODES.PIN_RESET_SUCCESS.defaultMessage };
   }
 }

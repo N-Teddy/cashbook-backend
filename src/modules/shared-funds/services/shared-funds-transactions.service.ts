@@ -1,9 +1,14 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository } from 'typeorm';
+import { ErrorCode } from '../../../common/constants/error-codes';
 import { DEFAULT_SYNC_STATUS } from '../../../common/constants/sync-status.constants';
 import { SharedFundEntryType } from '../../../common/enums/shared-fund-entry-type.enum';
 import { SharedFundStatus } from '../../../common/enums/shared-fund-status.enum';
+import {
+  BadRequestAppException,
+  NotFoundAppException,
+} from '../../../common/exceptions/app.exception';
 import { AccountEntity } from '../../../database/entities/account.entity';
 import { PersonEntity } from '../../../database/entities/person.entity';
 import { ProfileEntity } from '../../../database/entities/profile.entity';
@@ -37,9 +42,9 @@ export class SharedFundsTransactionsService {
     const sharedFund = await this.sharedFundsService.findOne(creatorProfileId, sharedFundId);
 
     if (sharedFund.status !== SharedFundStatus.OPEN) {
-      throw new BadRequestException(
-        `Cannot add contribution to a shared fund in '${sharedFund.status}' status.`,
-      );
+      throw new BadRequestAppException(ErrorCode.SHARED_FUND_NOT_ACCEPTING_CONTRIBUTIONS, {
+        status: sharedFund.status,
+      });
     }
 
     let personId: string | null = null;
@@ -50,7 +55,7 @@ export class SharedFundsTransactionsService {
         where: { id: dto.personId, profileId: creatorProfileId },
       });
       if (!person) {
-        throw new NotFoundException(`Contact person with ID '${dto.personId}' not found`);
+        throw new NotFoundAppException(ErrorCode.PERSON_NOT_FOUND);
       }
       personId = person.id;
     } else if (dto.contributorProfileId) {
@@ -65,18 +70,14 @@ export class SharedFundsTransactionsService {
           where: { id: dto.contributorProfileId },
         });
         if (!exists) {
-          throw new NotFoundException(
-            `Contact or profile with ID '${dto.contributorProfileId}' not found`,
-          );
+          throw new NotFoundAppException(ErrorCode.SHARED_FUND_CONTRIBUTOR_NOT_FOUND);
         }
         contributorProfileId = dto.contributorProfileId;
       }
     }
 
     if (!personId && !contributorProfileId && !dto.tempContributorName) {
-      throw new BadRequestException(
-        'Contribution must provide a contact person, registered profile ID, or a temporary contributor name.',
-      );
+      throw new BadRequestAppException(ErrorCode.SHARED_FUND_CONTRIBUTOR_REQUIRED);
     }
 
     if (dto.accountId) {
@@ -84,9 +85,7 @@ export class SharedFundsTransactionsService {
         where: { id: dto.accountId, profileId: creatorProfileId },
       });
       if (!account) {
-        throw new NotFoundException(
-          `Receiving account with ID '${dto.accountId}' not found in active profile`,
-        );
+        throw new NotFoundAppException(ErrorCode.SHARED_FUND_ACCOUNT_NOT_FOUND);
       }
     }
 
@@ -117,20 +116,18 @@ export class SharedFundsTransactionsService {
     creatorProfileId: string,
     sharedFundId: string,
     dto: RecordWithdrawalDto,
-  ): Promise<{ message: string; sharedFundId: string; amount: number }> {
+  ): Promise<{ sharedFundId: string; amount: number }> {
     return this.contributionRepository.manager.transaction(async (manager) => {
       const sharedFund = await this.lockAndLoad(manager, creatorProfileId, sharedFundId);
 
       if (sharedFund.status !== SharedFundStatus.OPEN) {
-        throw new BadRequestException(
-          `Cannot record withdrawal from a shared fund in '${sharedFund.status}' status.`,
-        );
+        throw new BadRequestAppException(ErrorCode.SHARED_FUND_NOT_ACCEPTING_WITHDRAWALS, {
+          status: sharedFund.status,
+        });
       }
 
       if (sharedFund.allowWithdrawals === false) {
-        throw new BadRequestException(
-          'Withdrawals are not permitted for this shared fund according to its creation policy.',
-        );
+        throw new BadRequestAppException(ErrorCode.SHARED_FUND_WITHDRAWALS_NOT_ALLOWED);
       }
 
       if (dto.accountId) {
@@ -138,9 +135,7 @@ export class SharedFundsTransactionsService {
           where: { id: dto.accountId, profileId: creatorProfileId },
         });
         if (!account) {
-          throw new NotFoundException(
-            `Source account with ID '${dto.accountId}' not found in active profile`,
-          );
+          throw new NotFoundAppException(ErrorCode.SHARED_FUND_ACCOUNT_NOT_FOUND);
         }
       }
 
@@ -150,9 +145,10 @@ export class SharedFundsTransactionsService {
 
       const availableBalance = sharedFund.currentBalance ?? 0;
       if (availableBalance < validWithdrawalAmount) {
-        throw new BadRequestException(
-          `Insufficient balance in shared fund. Available: ${availableBalance.toFixed(2)}, Requested: ${validWithdrawalAmount.toFixed(2)}`,
-        );
+        throw new BadRequestAppException(ErrorCode.SHARED_FUND_INSUFFICIENT_BALANCE, {
+          available: availableBalance.toFixed(2),
+          requested: validWithdrawalAmount.toFixed(2),
+        });
       }
 
       const withdrawal = manager.create(SharedFundContributionEntity, {
@@ -168,7 +164,6 @@ export class SharedFundsTransactionsService {
       await manager.save(withdrawal);
 
       return {
-        message: 'Withdrawal recorded successfully',
         sharedFundId: sharedFund.id,
         amount: validWithdrawalAmount,
       };
@@ -188,9 +183,10 @@ export class SharedFundsTransactionsService {
       select: { id: true, currency: true },
     });
     if (currency !== profile.currency) {
-      throw new BadRequestException(
-        `Shared fund entries must be in your profile currency '${profile.currency}', not '${currency}'.`,
-      );
+      throw new BadRequestAppException(ErrorCode.SHARED_FUND_CURRENCY_MISMATCH, {
+        expected: profile.currency,
+        actual: currency,
+      });
     }
   }
 
@@ -220,35 +216,31 @@ export class SharedFundsTransactionsService {
       const sharedFund = await this.lockAndLoad(manager, creatorProfileId, sharedFundId);
 
       if (sharedFund.status !== SharedFundStatus.OPEN) {
-        throw new BadRequestException(
-          `Cannot issue refunds on a shared fund in '${sharedFund.status}' status.`,
-        );
+        throw new BadRequestAppException(ErrorCode.SHARED_FUND_NOT_ACCEPTING_REFUNDS, {
+          status: sharedFund.status,
+        });
       }
 
       if (!sharedFund.isRefundable) {
-        throw new BadRequestException(
-          'This shared fund was created with a non-refundable policy. Refunds are permanently locked and prohibited.',
-        );
+        throw new BadRequestAppException(ErrorCode.SHARED_FUND_NON_REFUNDABLE);
       }
 
       const contribution = await manager.findOne(SharedFundContributionEntity, {
         where: { id: contributionId, sharedFundId: sharedFund.id },
       });
       if (!contribution) {
-        throw new NotFoundException(
-          `Contribution with ID '${contributionId}' not found in this fund`,
-        );
+        throw new NotFoundAppException(ErrorCode.SHARED_FUND_CONTRIBUTION_NOT_FOUND);
       }
 
       if (contribution.type !== SharedFundEntryType.CONTRIBUTION) {
-        throw new BadRequestException('Can only refund contribution records.');
+        throw new BadRequestAppException(ErrorCode.SHARED_FUND_REFUND_NOT_CONTRIBUTION);
       }
 
       const existingRefund = await manager.findOne(SharedFundContributionEntity, {
         where: { refundedContributionId: contribution.id },
       });
       if (existingRefund) {
-        throw new BadRequestException('This contribution has already been refunded.');
+        throw new BadRequestAppException(ErrorCode.SHARED_FUND_ALREADY_REFUNDED);
       }
 
       if (dto.accountId) {
@@ -256,16 +248,17 @@ export class SharedFundsTransactionsService {
           where: { id: dto.accountId, profileId: creatorProfileId },
         });
         if (!account) {
-          throw new NotFoundException(`Source refund account with ID '${dto.accountId}' not found`);
+          throw new NotFoundAppException(ErrorCode.SHARED_FUND_ACCOUNT_NOT_FOUND);
         }
       }
 
       const availableBalance = sharedFund.currentBalance ?? 0;
       const refundAmount = Number(contribution.amount);
       if (availableBalance < refundAmount) {
-        throw new BadRequestException(
-          `Insufficient balance in shared fund to issue refund. Available: ${availableBalance.toFixed(2)}, Refund: ${refundAmount.toFixed(2)}`,
-        );
+        throw new BadRequestAppException(ErrorCode.SHARED_FUND_INSUFFICIENT_BALANCE_FOR_REFUND, {
+          available: availableBalance.toFixed(2),
+          refund: refundAmount.toFixed(2),
+        });
       }
 
       const refund = manager.create(SharedFundContributionEntity, {

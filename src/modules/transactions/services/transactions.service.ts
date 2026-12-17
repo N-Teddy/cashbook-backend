@@ -1,7 +1,12 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
+import { ErrorCode } from '../../../common/constants/error-codes';
 import { DEFAULT_SYNC_STATUS } from '../../../common/constants/sync-status.constants';
+import {
+  BadRequestAppException,
+  NotFoundAppException,
+} from '../../../common/exceptions/app.exception';
 import {
   AccountEntity,
   AttachmentEntity,
@@ -47,13 +52,13 @@ export class TransactionsService {
       select: { id: true, currency: true },
     });
     if (!profile) {
-      throw new NotFoundException(`Profile with ID '${profileId}' not found`);
+      throw new NotFoundAppException(ErrorCode.PROFILE_NOT_FOUND);
     }
 
     if (!GENERIC_TRANSACTION_TYPES.includes(dto.type)) {
-      throw new BadRequestException(
-        `Type '${dto.type}' has its own endpoint (transfers, reconcile, people, funds) and cannot be created here.`,
-      );
+      throw new BadRequestAppException(ErrorCode.TRANSACTION_TYPE_HAS_OWN_ENDPOINT, {
+        type: dto.type,
+      });
     }
 
     this.currencyService.assertValidCurrency(dto.currency);
@@ -61,9 +66,10 @@ export class TransactionsService {
     dto.amount = this.currencyService.round(dto.amount, dto.currency);
 
     if (profile.currency !== dto.currency) {
-      throw new BadRequestException(
-        `Transaction currency '${dto.currency}' must match profile base currency '${profile.currency}'`,
-      );
+      throw new BadRequestAppException(ErrorCode.TRANSACTION_CURRENCY_PROFILE_MISMATCH, {
+        currency: dto.currency,
+        profileCurrency: profile.currency,
+      });
     }
 
     // 2. Primary Account Check
@@ -71,17 +77,18 @@ export class TransactionsService {
       where: { id: dto.accountId, profileId },
     });
     if (!primaryAccount) {
-      throw new NotFoundException(`Primary Account with ID '${dto.accountId}' not found`);
+      throw new NotFoundAppException(ErrorCode.TRANSACTION_ACCOUNT_NOT_FOUND);
     }
     if (primaryAccount.archivedAt) {
-      throw new BadRequestException(
-        `Primary Account '${primaryAccount.name}' is archived and cannot process transactions.`,
-      );
+      throw new BadRequestAppException(ErrorCode.TRANSACTION_ACCOUNT_ARCHIVED, {
+        name: primaryAccount.name,
+      });
     }
     if (primaryAccount.currency !== dto.currency) {
-      throw new BadRequestException(
-        `Transaction currency '${dto.currency}' does not match account currency '${primaryAccount.currency}'`,
-      );
+      throw new BadRequestAppException(ErrorCode.TRANSACTION_CURRENCY_ACCOUNT_MISMATCH, {
+        currency: dto.currency,
+        accountCurrency: primaryAccount.currency,
+      });
     }
 
     // 3. Optional references: owned, not archived, collection still open
@@ -98,9 +105,7 @@ export class TransactionsService {
     const isOutflow = OUTFLOW_TYPES.includes(dto.type);
 
     if (isSplit && !isOutflow) {
-      throw new BadRequestException(
-        `Split funding sources are only allowed on outflow transactions, not '${dto.type}'`,
-      );
+      throw new BadRequestAppException(ErrorCode.TRANSACTION_SPLIT_NOT_OUTFLOW, { type: dto.type });
     }
 
     if (isSplit) {
@@ -108,9 +113,7 @@ export class TransactionsService {
 
       // Check for duplicates
       if (new Set(accountIds).size !== accountIds.length) {
-        throw new BadRequestException(
-          'Duplicate funding accounts are not allowed in split sources',
-        );
+        throw new BadRequestAppException(ErrorCode.TRANSACTION_SPLIT_DUPLICATE_ACCOUNT);
       }
 
       // Validate and round split amounts
@@ -125,9 +128,10 @@ export class TransactionsService {
         dto.currency,
       );
       if (Math.abs(totalSplit - dto.amount) > 0.0001) {
-        throw new BadRequestException(
-          `Sum of split funding sources (${totalSplit}) does not match total transaction amount (${dto.amount})`,
-        );
+        throw new BadRequestAppException(ErrorCode.TRANSACTION_SPLIT_SUM_MISMATCH, {
+          total: String(totalSplit),
+          amount: String(dto.amount),
+        });
       }
 
       // Check split accounts existence and archived status
@@ -136,14 +140,14 @@ export class TransactionsService {
       });
 
       if (splitAccounts.length !== accountIds.length) {
-        throw new NotFoundException('One or more funding accounts in split sources were not found');
+        throw new NotFoundAppException(ErrorCode.TRANSACTION_SPLIT_ACCOUNT_NOT_FOUND);
       }
 
       for (const acc of splitAccounts) {
         if (acc.archivedAt) {
-          throw new BadRequestException(
-            `Funding account '${acc.name}' is archived and cannot process transactions.`,
-          );
+          throw new BadRequestAppException(ErrorCode.TRANSACTION_ACCOUNT_ARCHIVED, {
+            name: acc.name,
+          });
         }
       }
     }

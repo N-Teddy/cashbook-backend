@@ -1,7 +1,12 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityTarget, IsNull, ObjectLiteral, Repository } from 'typeorm';
+import { ErrorCode } from '../../../common/constants/error-codes';
 import { TransactionType } from '../../../common/enums/transaction-type.enum';
+import {
+  BadRequestAppException,
+  NotFoundAppException,
+} from '../../../common/exceptions/app.exception';
 import { AccountEntity } from '../../../database/entities/account.entity';
 import { CategoryEntity } from '../../../database/entities/category.entity';
 import { CollectionEntity } from '../../../database/entities/collection.entity';
@@ -29,7 +34,7 @@ export class TemplatesService {
   /** A template executes through POST /transactions, so it can only hold the types that endpoint takes. */
   private assertGenericType(type: TransactionType): void {
     if (!GENERIC_TRANSACTION_TYPES.includes(type)) {
-      throw new BadRequestException(`Templates cannot use type '${type}'.`);
+      throw new BadRequestAppException(ErrorCode.TEMPLATE_TYPE_NOT_ALLOWED, { type });
     }
   }
 
@@ -44,7 +49,10 @@ export class TemplatesService {
     ];
     for (const [id, entity, label] of refs) {
       if (id && !(await manager.exists(entity, { where: { id, profileId } }))) {
-        throw new NotFoundException(`${label} with ID "${id}" not found`);
+        throw new NotFoundAppException(ErrorCode.TEMPLATE_REFERENCE_NOT_FOUND, undefined, {
+          field: label.toLowerCase(),
+          id,
+        });
       }
     }
     if (
@@ -56,7 +64,9 @@ export class TemplatesService {
         ],
       }))
     ) {
-      throw new NotFoundException(`Category "${dto.categorySlug}" not found`);
+      throw new NotFoundAppException(ErrorCode.TEMPLATE_CATEGORY_NOT_FOUND, {
+        slug: dto.categorySlug,
+      });
     }
   }
 
@@ -101,7 +111,7 @@ export class TemplatesService {
     });
 
     if (!template) {
-      throw new NotFoundException(`Template with ID "${id}" not found`);
+      throw new NotFoundAppException(ErrorCode.TEMPLATE_NOT_FOUND);
     }
 
     return template;
@@ -111,7 +121,7 @@ export class TemplatesService {
     const template = await this.findOne(profileId, id);
 
     if (template.archivedAt) {
-      throw new BadRequestException('Cannot update an archived template');
+      throw new BadRequestAppException(ErrorCode.TEMPLATE_ARCHIVED_UPDATE);
     }
     if (dto.type) this.assertGenericType(dto.type);
     await this.assertOwnedRefs(profileId, dto);
@@ -130,26 +140,22 @@ export class TemplatesService {
     const template = await this.findOne(profileId, id);
 
     if (template.archivedAt) {
-      throw new BadRequestException('Cannot execute an archived template');
+      throw new BadRequestAppException(ErrorCode.TEMPLATE_ARCHIVED_EXECUTE);
     }
 
     const profile = await this.profilesRepository.findOne({ where: { id: profileId } });
     if (!profile) {
-      throw new NotFoundException(`Profile with ID "${profileId}" not found`);
+      throw new NotFoundAppException(ErrorCode.PROFILE_NOT_FOUND);
     }
 
     const amount = dto.amount ?? template.amount;
     if (!amount || amount <= 0) {
-      throw new BadRequestException(
-        'Valid transaction amount must be provided either in template or execute payload',
-      );
+      throw new BadRequestAppException(ErrorCode.TEMPLATE_AMOUNT_REQUIRED);
     }
 
     const accountId = dto.accountId ?? template.accountId;
     if (!accountId) {
-      throw new BadRequestException(
-        'Account ID must be provided either in template or execute payload',
-      );
+      throw new BadRequestAppException(ErrorCode.TEMPLATE_ACCOUNT_REQUIRED);
     }
 
     const transactionDto = {

@@ -11,8 +11,10 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { SuccessCode } from '../../../common/constants/success-codes';
 import { ActiveProfile } from '../../../common/decorators/active-profile.decorator';
 import { ProfileScoped } from '../../../common/decorators/profile-scoped.decorator';
+import { OperationResult, operationResult } from '../../../common/interfaces/operation-result';
 import { CategoryEntity } from '../../../database/entities/category.entity';
 import { CreateCategoryDto } from '../dto/create-category.dto';
 import { QueryCategoriesDto } from '../dto/query-categories.dto';
@@ -53,8 +55,11 @@ export class CategoriesController {
   async create(
     @ActiveProfile() profileId: string,
     @Body() dto: CreateCategoryDto,
-  ): Promise<CategoryEntity> {
-    return this.categoriesService.create(profileId, dto);
+  ): Promise<OperationResult<CategoryEntity>> {
+    return operationResult(
+      await this.categoriesService.create(profileId, dto),
+      SuccessCode.CATEGORY_CREATED,
+    );
   }
 
   @Patch(':slug')
@@ -64,8 +69,11 @@ export class CategoriesController {
     @ActiveProfile() profileId: string,
     @Param('slug') slug: string,
     @Body() dto: UpdateCategoryDto,
-  ): Promise<CategoryEntity> {
-    return this.categoriesService.update(profileId, slug, dto);
+  ): Promise<OperationResult<CategoryEntity>> {
+    return operationResult(
+      await this.categoriesService.update(profileId, slug, dto),
+      SuccessCode.CATEGORY_UPDATED,
+    );
   }
 
   @Post(':slug/archive')
@@ -75,8 +83,11 @@ export class CategoriesController {
   async archive(
     @ActiveProfile() profileId: string,
     @Param('slug') slug: string,
-  ): Promise<CategoryEntity> {
-    return this.categoriesService.archive(profileId, slug);
+  ): Promise<OperationResult<CategoryEntity>> {
+    return operationResult(
+      await this.categoriesService.archive(profileId, slug),
+      SuccessCode.CATEGORY_ARCHIVED,
+    );
   }
 
   @Post(':slug/unarchive')
@@ -86,8 +97,11 @@ export class CategoriesController {
   async unarchive(
     @ActiveProfile() profileId: string,
     @Param('slug') slug: string,
-  ): Promise<CategoryEntity> {
-    return this.categoriesService.unarchive(profileId, slug);
+  ): Promise<OperationResult<CategoryEntity>> {
+    return operationResult(
+      await this.categoriesService.unarchive(profileId, slug),
+      SuccessCode.CATEGORY_UNARCHIVED,
+    );
   }
 
   @Delete(':slug')
@@ -97,7 +111,8 @@ export class CategoriesController {
   async delete(
     @ActiveProfile() profileId: string,
     @Param('slug') slug: string,
-  ): Promise<{ message: string }> {
-    return this.categoriesService.delete(profileId, slug);
+  ): Promise<OperationResult<null>> {
+    await this.categoriesService.delete(profileId, slug);
+    return operationResult(null, SuccessCode.CATEGORY_DELETED);
   }
 }

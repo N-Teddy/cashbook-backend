@@ -12,8 +12,10 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { SuccessCode } from '../../../common/constants/success-codes';
 import { ActiveProfile } from '../../../common/decorators/active-profile.decorator';
 import { ProfileScoped } from '../../../common/decorators/profile-scoped.decorator';
+import { OperationResult, operationResult } from '../../../common/interfaces/operation-result';
 import { CollectionEntity } from '../../../database/entities/collection.entity';
 import { LedgerService } from '../../ledger/services/ledger.service';
 import { CreateCollectionDto } from '../dto/create-collection.dto';
@@ -72,8 +74,11 @@ export class CollectionsController {
   async create(
     @ActiveProfile() profileId: string,
     @Body() dto: CreateCollectionDto,
-  ): Promise<CollectionEntity> {
-    return this.collectionsService.create(profileId, dto);
+  ): Promise<OperationResult<CollectionEntity>> {
+    return operationResult(
+      await this.collectionsService.create(profileId, dto),
+      SuccessCode.COLLECTION_CREATED,
+    );
   }
 
   @Patch(':id')
@@ -84,8 +89,11 @@ export class CollectionsController {
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateCollectionDto,
-  ): Promise<CollectionEntity> {
-    return this.collectionsService.update(profileId, id, dto);
+  ): Promise<OperationResult<CollectionEntity>> {
+    return operationResult(
+      await this.collectionsService.update(profileId, id, dto),
+      SuccessCode.COLLECTION_UPDATED,
+    );
   }
 
   @Post(':id/focus')
@@ -96,8 +104,11 @@ export class CollectionsController {
   async setFocus(
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<CollectionEntity> {
-    return this.collectionsService.setFocus(profileId, id);
+  ): Promise<OperationResult<CollectionEntity>> {
+    return operationResult(
+      await this.collectionsService.setFocus(profileId, id),
+      SuccessCode.COLLECTION_FOCUSED,
+    );
   }
 
   @Post(':id/unfocus')
@@ -108,8 +119,11 @@ export class CollectionsController {
   async unsetFocus(
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<CollectionEntity> {
-    return this.collectionsService.unsetFocus(profileId, id);
+  ): Promise<OperationResult<CollectionEntity>> {
+    return operationResult(
+      await this.collectionsService.unsetFocus(profileId, id),
+      SuccessCode.COLLECTION_UNFOCUSED,
+    );
   }
 
   @Post(':id/archive')
@@ -120,8 +134,11 @@ export class CollectionsController {
   async archive(
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<CollectionEntity> {
-    return this.collectionsService.archive(profileId, id);
+  ): Promise<OperationResult<CollectionEntity>> {
+    return operationResult(
+      await this.collectionsService.archive(profileId, id),
+      SuccessCode.COLLECTION_ARCHIVED,
+    );
   }
 
   @Post(':id/unarchive')
@@ -132,8 +149,11 @@ export class CollectionsController {
   async unarchive(
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<CollectionEntity> {
-    return this.collectionsService.unarchive(profileId, id);
+  ): Promise<OperationResult<CollectionEntity>> {
+    return operationResult(
+      await this.collectionsService.unarchive(profileId, id),
+      SuccessCode.COLLECTION_UNARCHIVED,
+    );
   }
 
   @Delete(':id')
@@ -144,7 +164,8 @@ export class CollectionsController {
   async delete(
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<{ message: string }> {
-    return this.collectionsService.delete(profileId, id);
+  ): Promise<OperationResult<null>> {
+    await this.collectionsService.delete(profileId, id);
+    return operationResult(null, SuccessCode.COLLECTION_DELETED);
   }
 }

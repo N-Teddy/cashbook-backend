@@ -1,9 +1,16 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import Decimal from 'decimal.js';
 import { Repository } from 'typeorm';
+import { ErrorCode } from '../../../common/constants/error-codes';
+import { SuccessCode } from '../../../common/constants/success-codes';
 import { DEFAULT_SYNC_STATUS } from '../../../common/constants/sync-status.constants';
 import { TransactionType } from '../../../common/enums/transaction-type.enum';
+import {
+  BadRequestAppException,
+  NotFoundAppException,
+} from '../../../common/exceptions/app.exception';
+import { operationResult } from '../../../common/interfaces/operation-result';
 import { AccountEntity, TransactionEntity } from '../../../database/entities';
 import { saveLinkedPair } from '../../ledger/linked-pair.util';
 import { BalanceGuardService } from '../../ledger/services/balance-guard.service';
@@ -32,7 +39,7 @@ export class AccountsTransactionsService {
    */
   async transfer(profileId: string, dto: TransferFundsDto) {
     if (dto.fromAccountId === dto.toAccountId) {
-      throw new BadRequestException('Source and destination accounts must be different');
+      throw new BadRequestAppException(ErrorCode.ACCOUNT_TRANSFER_SAME_ACCOUNT);
     }
 
     return this.transactionRepository.manager.transaction(async (manager) => {
@@ -51,26 +58,27 @@ export class AccountsTransactionsService {
         where: { id: dto.fromAccountId, profileId },
       });
       if (!fromAccount) {
-        throw new NotFoundException(`Source Account with ID '${dto.fromAccountId}' not found`);
+        throw new NotFoundAppException(ErrorCode.ACCOUNT_NOT_FOUND);
       }
       if (fromAccount.archivedAt) {
-        throw new BadRequestException(`Source Account '${fromAccount.name}' is archived.`);
+        throw new BadRequestAppException(ErrorCode.ACCOUNT_ARCHIVED, { name: fromAccount.name });
       }
 
       const toAccount = await manager.findOne(AccountEntity, {
         where: { id: dto.toAccountId, profileId },
       });
       if (!toAccount) {
-        throw new NotFoundException(`Destination Account with ID '${dto.toAccountId}' not found`);
+        throw new NotFoundAppException(ErrorCode.ACCOUNT_NOT_FOUND);
       }
       if (toAccount.archivedAt) {
-        throw new BadRequestException(`Destination Account '${toAccount.name}' is archived.`);
+        throw new BadRequestAppException(ErrorCode.ACCOUNT_ARCHIVED, { name: toAccount.name });
       }
 
       if (fromAccount.currency !== toAccount.currency) {
-        throw new BadRequestException(
-          `Inter-account transfers require matching currencies. Source is '${fromAccount.currency}', destination is '${toAccount.currency}'.`,
-        );
+        throw new BadRequestAppException(ErrorCode.ACCOUNT_TRANSFER_CURRENCY_MISMATCH, {
+          from: fromAccount.currency,
+          to: toAccount.currency,
+        });
       }
 
       this.currencyService.assertValidAmount(dto.amount, fromAccount.currency);
@@ -143,13 +151,11 @@ export class AccountsTransactionsService {
       });
 
       if (!account) {
-        throw new NotFoundException(`Account with ID '${accountId}' not found`);
+        throw new NotFoundAppException(ErrorCode.ACCOUNT_NOT_FOUND);
       }
 
       if (account.archivedAt) {
-        throw new BadRequestException(
-          `Account '${account.name}' is archived and cannot be reconciled.`,
-        );
+        throw new BadRequestAppException(ErrorCode.ACCOUNT_ARCHIVED, { name: account.name });
       }
 
       const currentBalance = await this.ledgerService.getAccountBalance(
@@ -159,18 +165,18 @@ export class AccountsTransactionsService {
       );
 
       if (!this.currencyService.validateAmountPrecision(dto.actualBalance, account.currency)) {
-        throw new BadRequestException(
-          `Balance ${dto.actualBalance} has more decimals than '${account.currency}' allows.`,
-        );
+        throw new BadRequestAppException(ErrorCode.ACCOUNT_AMOUNT_TOO_PRECISE, {
+          amount: dto.actualBalance,
+          currency: account.currency,
+        });
       }
       const difference = new Decimal(dto.actualBalance).minus(currentBalance).toNumber();
 
       if (difference === 0) {
-        return {
-          message: 'Account balance is already aligned with actual balance',
-          accountId,
-          reconciledBalance: currentBalance,
-        };
+        return operationResult(
+          { accountId, reconciledBalance: currentBalance },
+          SuccessCode.ACCOUNT_ALREADY_RECONCILED,
+        );
       }
 
       const txDate = dto.reconciliationDate ? new Date(dto.reconciliationDate) : new Date();
@@ -192,13 +198,15 @@ export class AccountsTransactionsService {
 
       const savedTx = await manager.save(adjustmentTx);
 
-      return {
-        message: 'Account balance reconciled successfully',
-        adjustmentTransaction: savedTx,
-        previousBalance: currentBalance,
-        reconciledBalance: dto.actualBalance,
-        adjustmentAmount: difference,
-      };
+      return operationResult(
+        {
+          adjustmentTransaction: savedTx,
+          previousBalance: currentBalance,
+          reconciledBalance: dto.actualBalance,
+          adjustmentAmount: difference,
+        },
+        SuccessCode.ACCOUNT_RECONCILED,
+      );
     });
   }
 
@@ -211,7 +219,7 @@ export class AccountsTransactionsService {
     });
 
     if (!account) {
-      throw new NotFoundException(`Account with ID '${accountId}' not found`);
+      throw new NotFoundAppException(ErrorCode.ACCOUNT_NOT_FOUND);
     }
 
     // Same list, filters and relations as GET /transactions, pinned to this account.

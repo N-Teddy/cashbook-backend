@@ -1,11 +1,12 @@
-import {
-  BadRequestException,
-  ForbiddenException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
+import { ErrorCode } from '../../../common/constants/error-codes';
+import {
+  BadRequestAppException,
+  ForbiddenAppException,
+  NotFoundAppException,
+} from '../../../common/exceptions/app.exception';
 import { generateSlug } from '../../../common/utils/slug.util';
 import { CategoryEntity } from '../../../database/entities/category.entity';
 import { CategoryShareEntity } from '../../../database/entities/category-share.entity';
@@ -37,27 +38,21 @@ export class CategorySharingService {
     const category = await this.categoryRepository.findOne({ where: { slug } });
 
     if (!category) {
-      throw new NotFoundException(`Category with slug '${slug}' not found`);
+      throw new NotFoundAppException(ErrorCode.CATEGORY_NOT_FOUND);
     }
 
     if (!category.profileId) {
-      throw new BadRequestException(
-        'System default categories are global and cannot be explicitly shared',
-      );
+      throw new BadRequestAppException(ErrorCode.CATEGORY_SYSTEM_NOT_SHAREABLE);
     }
 
     if (category.profileId !== ownerProfileId) {
-      throw new ForbiddenException(
-        'You can only manage sharing settings for categories owned by your active profile',
-      );
+      throw new ForbiddenAppException(ErrorCode.CATEGORY_NOT_OWNED);
     }
 
     // Filter target profiles: must belong to the user and not be the owner profile itself
     const targetIds = dto.targetProfileIds.filter((id) => id !== ownerProfileId);
     if (targetIds.length === 0) {
-      throw new BadRequestException(
-        'Target profiles must be valid profiles distinct from the active profile',
-      );
+      throw new BadRequestAppException(ErrorCode.SHARE_TARGET_PROFILES_REQUIRED);
     }
 
     const validProfiles = await this.profileRepository.find({
@@ -65,9 +60,7 @@ export class CategorySharingService {
     });
 
     if (validProfiles.length !== targetIds.length) {
-      throw new BadRequestException(
-        'One or more target profile IDs are invalid or do not belong to your user account',
-      );
+      throw new BadRequestAppException(ErrorCode.SHARE_TARGET_PROFILES_INVALID);
     }
 
     const sharesToCreate: CategoryShareEntity[] = [];
@@ -132,13 +125,11 @@ export class CategorySharingService {
     const category = await this.categoryRepository.findOne({ where: { slug } });
 
     if (!category) {
-      throw new NotFoundException(`Category with slug '${slug}' not found`);
+      throw new NotFoundAppException(ErrorCode.CATEGORY_NOT_FOUND);
     }
 
     if (category.profileId !== ownerProfileId) {
-      throw new ForbiddenException(
-        'You can only view sharing details for categories owned by your active profile',
-      );
+      throw new ForbiddenAppException(ErrorCode.CATEGORY_NOT_OWNED);
     }
 
     return this.categoryShareRepository.find({

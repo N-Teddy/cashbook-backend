@@ -1,8 +1,13 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
+import { ErrorCode } from '../../../common/constants/error-codes';
 import { DEFAULT_SYNC_STATUS } from '../../../common/constants/sync-status.constants';
 import { TransactionType } from '../../../common/enums/transaction-type.enum';
+import {
+  BadRequestAppException,
+  NotFoundAppException,
+} from '../../../common/exceptions/app.exception';
 import {
   AccountEntity,
   ProfileEntity,
@@ -62,7 +67,7 @@ export class AccountsService {
     });
 
     if (!account) {
-      throw new NotFoundException(`Account with ID '${id}' not found`);
+      throw new NotFoundAppException(ErrorCode.ACCOUNT_NOT_FOUND);
     }
 
     account.currentBalance = await this.ledgerService.getAccountBalance(profileId, id);
@@ -82,7 +87,7 @@ export class AccountsService {
       select: { id: true, currency: true },
     });
     if (!profile) {
-      throw new NotFoundException(`Profile with ID '${profileId}' not found`);
+      throw new NotFoundAppException(ErrorCode.PROFILE_NOT_FOUND);
     }
 
     // 1. Currency Lock & Validity Enforcement
@@ -91,14 +96,16 @@ export class AccountsService {
       dto.initialBalance &&
       !this.currencyService.validateAmountPrecision(dto.initialBalance, dto.currency)
     ) {
-      throw new BadRequestException(
-        `Initial balance ${dto.initialBalance} has more decimals than '${dto.currency}' allows.`,
-      );
+      throw new BadRequestAppException(ErrorCode.ACCOUNT_AMOUNT_TOO_PRECISE, {
+        amount: dto.initialBalance,
+        currency: dto.currency,
+      });
     }
     if (profile.currency !== dto.currency) {
-      throw new BadRequestException(
-        `Account currency '${dto.currency}' must match profile base currency '${profile.currency}'`,
-      );
+      throw new BadRequestAppException(ErrorCode.ACCOUNT_CURRENCY_MISMATCH, {
+        currency: dto.currency,
+        profileCurrency: profile.currency,
+      });
     }
 
     return this.accountRepository.manager.transaction(async (manager) => {
@@ -165,16 +172,14 @@ export class AccountsService {
       });
 
       if (!account) {
-        throw new NotFoundException(`Account with ID '${id}' not found`);
+        throw new NotFoundAppException(ErrorCode.ACCOUNT_NOT_FOUND);
       }
 
       if (dto.isDefault && !account.isDefault) {
         await manager.update(AccountEntity, { profileId, isDefault: true }, { isDefault: false });
         account.isDefault = true;
       } else if (dto.isDefault === false && account.isDefault) {
-        throw new BadRequestException(
-          'Cannot unset default account directly. Set another account as default first.',
-        );
+        throw new BadRequestAppException(ErrorCode.ACCOUNT_DEFAULT_REQUIRED);
       }
 
       if (dto.name !== undefined) account.name = dto.name;
@@ -201,11 +206,11 @@ export class AccountsService {
       });
 
       if (!account) {
-        throw new NotFoundException(`Account with ID '${id}' not found`);
+        throw new NotFoundAppException(ErrorCode.ACCOUNT_NOT_FOUND);
       }
 
       if (account.archivedAt) {
-        throw new BadRequestException('Archived accounts cannot be set as default.');
+        throw new BadRequestAppException(ErrorCode.ACCOUNT_ARCHIVED_CANNOT_BE_DEFAULT);
       }
 
       if (!account.isDefault) {
@@ -229,16 +234,14 @@ export class AccountsService {
     const account = await this.findOne(profileId, id);
 
     if (account.isDefault) {
-      throw new BadRequestException(
-        'Default account cannot be archived. Please set another default account first.',
-      );
+      throw new BadRequestAppException(ErrorCode.ACCOUNT_DEFAULT_CANNOT_ARCHIVE);
     }
 
     const currentBalance = await this.ledgerService.getAccountBalance(profileId, id);
     if (currentBalance !== 0) {
-      throw new BadRequestException(
-        `Cannot archive account with non-zero balance (${currentBalance.toFixed(2)}). Transfer or adjust remaining funds to zero before proceeding.`,
-      );
+      throw new BadRequestAppException(ErrorCode.ACCOUNT_NON_ZERO_BALANCE_ARCHIVE, {
+        balance: currentBalance.toFixed(2),
+      });
     }
 
     account.archivedAt = new Date();
@@ -263,20 +266,18 @@ export class AccountsService {
    * 1. Default account cannot be deleted.
    * 2. Zero-balance constraint: Account balance must be 0 before deleting.
    */
-  async delete(profileId: string, id: string): Promise<{ message: string }> {
+  async delete(profileId: string, id: string): Promise<void> {
     const account = await this.findOne(profileId, id);
 
     if (account.isDefault) {
-      throw new BadRequestException(
-        'Default account cannot be deleted. Please set another default account first.',
-      );
+      throw new BadRequestAppException(ErrorCode.ACCOUNT_DEFAULT_CANNOT_DELETE);
     }
 
     const currentBalance = await this.ledgerService.getAccountBalance(profileId, id);
     if (currentBalance !== 0) {
-      throw new BadRequestException(
-        `Cannot delete account with non-zero balance (${currentBalance.toFixed(2)}). Transfer or adjust remaining funds to zero before proceeding.`,
-      );
+      throw new BadRequestAppException(ErrorCode.ACCOUNT_NON_ZERO_BALANCE_DELETE, {
+        balance: currentBalance.toFixed(2),
+      });
     }
 
     // Invariant: Entities with transaction history must be archived, never deleted.
@@ -288,12 +289,12 @@ export class AccountsService {
     });
     const totalTx = txCount + splitCount;
     if (totalTx > 0) {
-      throw new BadRequestException(
-        `Cannot delete account '${account.name}' because it has ${totalTx} associated transaction(s). Please archive it instead to preserve financial history.`,
-      );
+      throw new BadRequestAppException(ErrorCode.ACCOUNT_HAS_TRANSACTIONS, {
+        name: account.name,
+        count: totalTx,
+      });
     }
 
     await this.accountRepository.softDelete(id);
-    return { message: 'Account deleted successfully' };
   }
 }

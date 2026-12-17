@@ -23,8 +23,10 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { SuccessCode } from '../../../common/constants/success-codes';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
+import { OperationResult, operationResult } from '../../../common/interfaces/operation-result';
 import { ProfileEntity } from '../../../database/entities/profile.entity';
 import { UserEntity } from '../../../database/entities/user.entity';
 import { CreateProfileDto } from '../dto/create-profile.dto';
@@ -44,8 +46,11 @@ export class ProfilesController {
   async createProfile(
     @CurrentUser() user: UserEntity,
     @Body() dto: CreateProfileDto,
-  ): Promise<ProfileEntity> {
-    return this.profilesService.createProfile(user.id, dto);
+  ): Promise<OperationResult<ProfileEntity>> {
+    return operationResult(
+      await this.profilesService.createProfile(user.id, dto),
+      SuccessCode.PROFILE_CREATED,
+    );
   }
 
   @Get()
@@ -73,8 +78,11 @@ export class ProfilesController {
     @Param('id', ParseUUIDPipe) profileId: string,
     @Body() dto: UpdateProfileDto,
     @Headers('x-profile-unlock') unlockToken?: string,
-  ): Promise<ProfileEntity> {
-    return this.profilesService.updateProfile(user, profileId, dto, unlockToken);
+  ): Promise<OperationResult<ProfileEntity>> {
+    return operationResult(
+      await this.profilesService.updateProfile(user, profileId, dto, unlockToken),
+      SuccessCode.PROFILE_UPDATED,
+    );
   }
 
   @Delete(':id')
@@ -85,8 +93,9 @@ export class ProfilesController {
     @CurrentUser() user: UserEntity,
     @Param('id', ParseUUIDPipe) profileId: string,
     @Headers('x-profile-unlock') unlockToken?: string,
-  ): Promise<{ message: string }> {
-    return this.profilesService.deleteProfile(user, profileId, unlockToken);
+  ): Promise<OperationResult<null>> {
+    await this.profilesService.deleteProfile(user, profileId, unlockToken);
+    return operationResult(null, SuccessCode.PROFILE_DELETED);
   }
 
   @Post(':id/set-default')
@@ -96,8 +105,11 @@ export class ProfilesController {
   async setDefaultProfile(
     @CurrentUser() user: UserEntity,
     @Param('id', ParseUUIDPipe) profileId: string,
-  ): Promise<ProfileEntity> {
-    return this.profilesService.setDefaultProfile(user.id, profileId);
+  ): Promise<OperationResult<ProfileEntity>> {
+    return operationResult(
+      await this.profilesService.setDefaultProfile(user.id, profileId),
+      SuccessCode.PROFILE_DEFAULT_SET,
+    );
   }
 
   @Post(':id/avatar')
@@ -117,7 +129,10 @@ export class ProfilesController {
     @Param('id', ParseUUIDPipe) profileId: string,
     @UploadedFile() file: Express.Multer.File,
     @Headers('x-profile-unlock') unlockToken?: string,
-  ): Promise<ProfileEntity> {
-    return this.profilesService.uploadAvatar(user, profileId, file, unlockToken);
+  ): Promise<OperationResult<ProfileEntity>> {
+    return operationResult(
+      await this.profilesService.uploadAvatar(user, profileId, file, unlockToken),
+      SuccessCode.PROFILE_AVATAR_UPDATED,
+    );
   }
 }

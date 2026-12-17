@@ -1,12 +1,13 @@
-import {
-  BadRequestException,
-  ConflictException,
-  ForbiddenException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { ErrorCode } from '../../../common/constants/error-codes';
+import {
+  BadRequestAppException,
+  ConflictAppException,
+  ForbiddenAppException,
+  NotFoundAppException,
+} from '../../../common/exceptions/app.exception';
 import { generateSlug } from '../../../common/utils/slug.util';
 import { CategoryEntity } from '../../../database/entities/category.entity';
 import { CreateCategoryDto } from '../dto/create-category.dto';
@@ -53,7 +54,7 @@ export class CategoriesService {
     });
 
     if (!category) {
-      throw new NotFoundException(`Category with slug '${slug}' not found`);
+      throw new NotFoundAppException(ErrorCode.CATEGORY_NOT_FOUND);
     }
 
     // Accessible if system default (profileId is null) or owned by active profile
@@ -61,7 +62,7 @@ export class CategoriesService {
       return category;
     }
 
-    throw new NotFoundException(`Category with slug '${slug}' not found`);
+    throw new NotFoundAppException(ErrorCode.CATEGORY_NOT_FOUND);
   }
 
   /**
@@ -86,9 +87,7 @@ export class CategoriesService {
         existing.archivedAt = null;
         return this.categoryRepository.save(existing);
       }
-      throw new ConflictException(
-        `Category with name '${dto.name}' already exists in your profile`,
-      );
+      throw new ConflictAppException(ErrorCode.CATEGORY_ALREADY_EXISTS, { name: dto.name });
     }
 
     const category = this.categoryRepository.create({
@@ -109,12 +108,7 @@ export class CategoriesService {
    * System defaults are read-only.
    */
   async update(profileId: string, slug: string, dto: UpdateCategoryDto): Promise<CategoryEntity> {
-    const category = await this.findOwnedOrThrow(
-      profileId,
-      slug,
-      'modify',
-      'System default categories are read-only and cannot be modified',
-    );
+    const category = await this.findOwnedOrThrow(profileId, slug);
 
     if (dto.name !== undefined) category.name = dto.name;
     if (dto.type !== undefined) category.type = dto.type;
@@ -128,7 +122,7 @@ export class CategoriesService {
    * Archives a custom category. Hidden from pickers but preserved for historical transactions.
    */
   async archive(profileId: string, slug: string): Promise<CategoryEntity> {
-    const category = await this.findOwnedOrThrow(profileId, slug, 'archive');
+    const category = await this.findOwnedOrThrow(profileId, slug);
 
     category.archivedAt = new Date();
     return this.categoryRepository.save(category);
@@ -138,7 +132,7 @@ export class CategoriesService {
    * Unarchives a custom category.
    */
   async unarchive(profileId: string, slug: string): Promise<CategoryEntity> {
-    const category = await this.findOwnedOrThrow(profileId, slug, 'unarchive');
+    const category = await this.findOwnedOrThrow(profileId, slug);
 
     category.archivedAt = null;
     return this.categoryRepository.save(category);
@@ -147,8 +141,8 @@ export class CategoriesService {
   /**
    * Soft deletes a custom category.
    */
-  async delete(profileId: string, slug: string): Promise<{ message: string }> {
-    const category = await this.findOwnedOrThrow(profileId, slug, 'delete');
+  async delete(profileId: string, slug: string): Promise<void> {
+    const category = await this.findOwnedOrThrow(profileId, slug);
 
     // Archived/reversed rows count too: deleting would orphan their history.
     const used = await this.categoryRepository.query(
@@ -156,31 +150,23 @@ export class CategoriesService {
       [slug],
     );
     if (used.length > 0) {
-      throw new BadRequestException(
-        `Category '${category.name}' is used by existing transactions and cannot be deleted. Archive it instead.`,
-      );
+      throw new BadRequestAppException(ErrorCode.CATEGORY_IN_USE, { name: category.name });
     }
 
     await this.categoryRepository.softDelete(slug);
-    return { message: 'Category deleted successfully' };
   }
 
   /** Loads a category the active profile owns, or throws the same 404/403 every write endpoint used before. */
-  private async findOwnedOrThrow(
-    profileId: string,
-    slug: string,
-    verb: 'modify' | 'archive' | 'unarchive' | 'delete',
-    systemMessage = `System default categories cannot be ${verb}d`,
-  ): Promise<CategoryEntity> {
+  private async findOwnedOrThrow(profileId: string, slug: string): Promise<CategoryEntity> {
     const category = await this.categoryRepository.findOne({ where: { slug } });
     if (!category) {
-      throw new NotFoundException(`Category with slug '${slug}' not found`);
+      throw new NotFoundAppException(ErrorCode.CATEGORY_NOT_FOUND);
     }
     if (!category.profileId) {
-      throw new ForbiddenException(systemMessage);
+      throw new ForbiddenAppException(ErrorCode.CATEGORY_SYSTEM_READ_ONLY);
     }
     if (category.profileId !== profileId) {
-      throw new ForbiddenException(`You can only ${verb} categories owned by your active profile`);
+      throw new ForbiddenAppException(ErrorCode.CATEGORY_NOT_OWNED);
     }
     return category;
   }

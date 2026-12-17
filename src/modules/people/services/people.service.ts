@@ -1,7 +1,12 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { ErrorCode } from '../../../common/constants/error-codes';
 import { DEFAULT_SYNC_STATUS } from '../../../common/constants/sync-status.constants';
+import {
+  BadRequestAppException,
+  NotFoundAppException,
+} from '../../../common/exceptions/app.exception';
 import { PersonEntity } from '../../../database/entities/person.entity';
 import { LedgerService, PersonDebtSummary } from '../../ledger/services/ledger.service';
 import { UploadService } from '../../upload/services/upload.service';
@@ -52,7 +57,7 @@ export class PeopleService {
     });
 
     if (!person) {
-      throw new NotFoundException(`Person with ID '${id}' not found`);
+      throw new NotFoundAppException(ErrorCode.PERSON_NOT_FOUND);
     }
 
     return person;
@@ -97,9 +102,9 @@ export class PeopleService {
 
     const debtSummary = await this.ledgerService.getPersonDebtSummary(profileId, id);
     if (debtSummary.netBalance !== 0) {
-      throw new BadRequestException(
-        `Cannot archive person with active debt balance (${debtSummary.netBalance.toFixed(2)}). Settle or write off remaining debt before archiving.`,
-      );
+      throw new BadRequestAppException(ErrorCode.PERSON_ARCHIVE_WITH_DEBT, {
+        balance: debtSummary.netBalance.toFixed(2),
+      });
     }
 
     person.archivedAt = new Date();
@@ -120,14 +125,14 @@ export class PeopleService {
    * Soft deletes a person.
    * Business Rule: Zero-debt constraint - Person must have net zero balance to be soft deleted.
    */
-  async delete(profileId: string, id: string): Promise<{ message: string }> {
+  async delete(profileId: string, id: string): Promise<void> {
     const person = await this.findOne(profileId, id);
 
     const debtSummary = await this.ledgerService.getPersonDebtSummary(profileId, id);
     if (debtSummary.netBalance !== 0) {
-      throw new BadRequestException(
-        `Cannot delete person with active debt balance (${debtSummary.netBalance.toFixed(2)}). Settle or write off remaining debt before deleting.`,
-      );
+      throw new BadRequestAppException(ErrorCode.PERSON_DELETE_WITH_DEBT, {
+        balance: debtSummary.netBalance.toFixed(2),
+      });
     }
 
     // Invariant: Contacts with transaction history must be archived, never deleted.
@@ -139,13 +144,13 @@ export class PeopleService {
       .getCount();
 
     if (txCount > 0) {
-      throw new BadRequestException(
-        `Cannot delete contact '${person.name}' because they have ${txCount} associated transaction(s). Please archive them instead to preserve financial history.`,
-      );
+      throw new BadRequestAppException(ErrorCode.PERSON_DELETE_HAS_TRANSACTIONS, {
+        name: person.name,
+        count: txCount,
+      });
     }
 
     await this.personRepository.softDelete(id);
-    return { message: 'Person deleted successfully' };
   }
 
   /**

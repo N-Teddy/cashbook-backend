@@ -1,8 +1,13 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
+import { ErrorCode } from '../../../common/constants/error-codes';
 import { DEFAULT_SYNC_STATUS } from '../../../common/constants/sync-status.constants';
 import { CollectionStatus } from '../../../common/enums/collection-status.enum';
+import {
+  BadRequestAppException,
+  NotFoundAppException,
+} from '../../../common/exceptions/app.exception';
 import { CollectionEntity } from '../../../database/entities/collection.entity';
 import { TransactionEntity } from '../../../database/entities/transaction.entity';
 import { CreateCollectionDto } from '../dto/create-collection.dto';
@@ -11,7 +16,7 @@ import { UpdateCollectionDto } from '../dto/update-collection.dto';
 
 function assertDateOrder(start?: string | Date | null, end?: string | Date | null): void {
   if (start && end && new Date(start) > new Date(end)) {
-    throw new BadRequestException('endDate must be on or after startDate.');
+    throw new BadRequestAppException(ErrorCode.COLLECTION_END_BEFORE_START);
   }
 }
 
@@ -73,7 +78,7 @@ export class CollectionsService {
     });
 
     if (!collection) {
-      throw new NotFoundException(`Collection with ID '${id}' not found`);
+      throw new NotFoundAppException(ErrorCode.COLLECTION_NOT_FOUND);
     }
 
     return collection;
@@ -122,12 +127,12 @@ export class CollectionsService {
       });
 
       if (!collection) {
-        throw new NotFoundException(`Collection with ID '${id}' not found`);
+        throw new NotFoundAppException(ErrorCode.COLLECTION_NOT_FOUND);
       }
 
       if (dto.isFocus && !collection.isFocus) {
         if (collection.archivedAt) {
-          throw new BadRequestException('Archived collections cannot be set as active focus.');
+          throw new BadRequestAppException(ErrorCode.COLLECTION_ARCHIVED_CANNOT_FOCUS);
         }
         await manager.update(CollectionEntity, { profileId, isFocus: true }, { isFocus: false });
         collection.isFocus = true;
@@ -158,11 +163,11 @@ export class CollectionsService {
       });
 
       if (!collection) {
-        throw new NotFoundException(`Collection with ID '${id}' not found`);
+        throw new NotFoundAppException(ErrorCode.COLLECTION_NOT_FOUND);
       }
 
       if (collection.archivedAt) {
-        throw new BadRequestException('Archived collections cannot be set as active focus.');
+        throw new BadRequestAppException(ErrorCode.COLLECTION_ARCHIVED_CANNOT_FOCUS);
       }
 
       if (!collection.isFocus) {
@@ -219,7 +224,7 @@ export class CollectionsService {
    * Soft deletes a collection.
    * Business Rule 4 / UC-505: Deletion is only permitted if zero transactions reference the collection.
    */
-  async delete(profileId: string, id: string): Promise<{ message: string }> {
+  async delete(profileId: string, id: string): Promise<void> {
     const collection = await this.findOne(profileId, id);
 
     const txCount = await this.transactionRepository.count({
@@ -227,9 +232,7 @@ export class CollectionsService {
     });
 
     if (txCount > 0) {
-      throw new BadRequestException(
-        'This collection has transaction history. It cannot be deleted, but you can archive it instead.',
-      );
+      throw new BadRequestAppException(ErrorCode.COLLECTION_HAS_TRANSACTIONS);
     }
 
     if (collection.isFocus) {
@@ -238,6 +241,5 @@ export class CollectionsService {
     }
 
     await this.collectionRepository.softDelete(id);
-    return { message: 'Collection deleted successfully' };
   }
 }

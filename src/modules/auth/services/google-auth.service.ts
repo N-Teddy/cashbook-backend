@@ -1,8 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { OAuth2Client } from 'google-auth-library';
 import { AppConfigService } from '../../../common/config/config.service';
-import { RESPONSE_CODES } from '../../../common/constants/response-codes';
-import { CustomErrorException } from '../../../common/exceptions/custom-error.exception';
+import { ErrorCode } from '../../../common/constants/error-codes';
+import { UnauthorizedAppException } from '../../../common/exceptions/app.exception';
 
 export interface GooglePayload {
   sub: string;
@@ -25,9 +25,7 @@ export class GoogleAuthService {
     try {
       const allowedClientIds = this.configService.googleAllowedClientIds;
       if (allowedClientIds.length === 0) {
-        throw new CustomErrorException(RESPONSE_CODES.INVALID_CREDENTIALS, {
-          message: 'Google authentication is not configured on this server.',
-        });
+        throw new UnauthorizedAppException(ErrorCode.AUTH_GOOGLE_NOT_CONFIGURED);
       }
       const ticket = await this.client.verifyIdToken({
         idToken,
@@ -36,9 +34,7 @@ export class GoogleAuthService {
 
       const payload = ticket.getPayload();
       if (!payload?.email) {
-        throw new CustomErrorException(RESPONSE_CODES.INVALID_CREDENTIALS, {
-          message: 'Invalid Google ID Token claims.',
-        });
+        throw new UnauthorizedAppException(ErrorCode.AUTH_GOOGLE_TOKEN_INVALID);
       }
 
       return {
@@ -51,9 +47,7 @@ export class GoogleAuthService {
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : String(error);
       this.logger.error(`Google token verification failed: ${msg}`);
-      throw new CustomErrorException(RESPONSE_CODES.INVALID_CREDENTIALS, {
-        message: `Google authentication failed: ${msg || 'Invalid token'}`,
-      });
+      throw new UnauthorizedAppException(ErrorCode.AUTH_GOOGLE_TOKEN_INVALID);
     }
   }
 }

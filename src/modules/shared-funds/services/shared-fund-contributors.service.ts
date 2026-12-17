@@ -1,6 +1,11 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { ErrorCode } from '../../../common/constants/error-codes';
+import {
+  BadRequestAppException,
+  NotFoundAppException,
+} from '../../../common/exceptions/app.exception';
 import { PersonEntity } from '../../../database/entities/person.entity';
 import { ProfileEntity } from '../../../database/entities/profile.entity';
 import { SharedFundContributionEntity } from '../../../database/entities/shared-fund-contribution.entity';
@@ -28,7 +33,7 @@ export class SharedFundContributorsService {
     creatorProfileId: string,
     sharedFundId: string,
     dto: UpdateContributorNameDto,
-  ): Promise<{ message: string; updatedCount: number }> {
+  ): Promise<{ updatedCount: number }> {
     await this.sharedFundsService.findOne(creatorProfileId, sharedFundId);
 
     const result = await this.contributionRepository.update(
@@ -37,11 +42,12 @@ export class SharedFundContributorsService {
     );
 
     if (!result.affected || result.affected === 0) {
-      throw new NotFoundException(`No temporary contributions found matching '${dto.oldTempName}'`);
+      throw new NotFoundAppException(ErrorCode.SHARED_FUND_TEMP_CONTRIBUTOR_NOT_FOUND, {
+        name: dto.oldTempName,
+      });
     }
 
     return {
-      message: `Contributor name updated successfully from '${dto.oldTempName}' to '${dto.newTempName}'`,
       updatedCount: result.affected,
     };
   }
@@ -53,7 +59,7 @@ export class SharedFundContributorsService {
     creatorProfileId: string,
     sharedFundId: string,
     dto: PromoteContributorDto,
-  ): Promise<{ message: string; promotedCount: number }> {
+  ): Promise<{ promotedCount: number }> {
     await this.sharedFundsService.findOne(creatorProfileId, sharedFundId);
 
     let updateFields: {
@@ -67,7 +73,7 @@ export class SharedFundContributorsService {
         where: { id: dto.personId, profileId: creatorProfileId },
       });
       if (!person) {
-        throw new NotFoundException(`Contact person with ID '${dto.personId}' not found`);
+        throw new NotFoundAppException(ErrorCode.PERSON_NOT_FOUND);
       }
       updateFields = { personId: person.id, contributorProfileId: null, tempContributorName: null };
     } else if (dto.contributorProfileId) {
@@ -86,9 +92,7 @@ export class SharedFundContributorsService {
           where: { id: dto.contributorProfileId },
         });
         if (!targetProfile) {
-          throw new NotFoundException(
-            `Target profile with ID '${dto.contributorProfileId}' not found`,
-          );
+          throw new NotFoundAppException(ErrorCode.PROFILE_NOT_FOUND);
         }
         updateFields = {
           contributorProfileId: dto.contributorProfileId,
@@ -97,9 +101,7 @@ export class SharedFundContributorsService {
         };
       }
     } else {
-      throw new BadRequestException(
-        'Must provide either personId or contributorProfileId for promotion',
-      );
+      throw new BadRequestAppException(ErrorCode.SHARED_FUND_PROMOTION_TARGET_REQUIRED);
     }
 
     const result = await this.contributionRepository.update(
@@ -108,13 +110,12 @@ export class SharedFundContributorsService {
     );
 
     if (!result.affected || result.affected === 0) {
-      throw new NotFoundException(
-        `No temporary contributions found matching '${dto.tempContributorName}'`,
-      );
+      throw new NotFoundAppException(ErrorCode.SHARED_FUND_TEMP_CONTRIBUTOR_NOT_FOUND, {
+        name: dto.tempContributorName,
+      });
     }
 
     return {
-      message: `Promoted contributor '${dto.tempContributorName}' successfully`,
       promotedCount: result.affected,
     };
   }

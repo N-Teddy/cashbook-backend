@@ -12,8 +12,10 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { SuccessCode } from '../../../common/constants/success-codes';
 import { ActiveProfile } from '../../../common/decorators/active-profile.decorator';
 import { ProfileScoped } from '../../../common/decorators/profile-scoped.decorator';
+import { OperationResult, operationResult } from '../../../common/interfaces/operation-result';
 import { FundEntity } from '../../../database/entities/fund.entity';
 import { CreateFundDto } from '../dto/create-fund.dto';
 import { QueryFundsDto } from '../dto/query-funds.dto';
@@ -53,8 +55,11 @@ export class FundsController {
   async create(
     @ActiveProfile() profileId: string,
     @Body() dto: CreateFundDto,
-  ): Promise<FundEntity> {
-    return this.fundsService.create(profileId, dto);
+  ): Promise<OperationResult<FundEntity>> {
+    return operationResult(
+      await this.fundsService.create(profileId, dto),
+      SuccessCode.FUND_CREATED,
+    );
   }
 
   @Patch(':id')
@@ -65,8 +70,11 @@ export class FundsController {
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateFundDto,
-  ): Promise<FundEntity> {
-    return this.fundsService.update(profileId, id, dto);
+  ): Promise<OperationResult<FundEntity>> {
+    return operationResult(
+      await this.fundsService.update(profileId, id, dto),
+      SuccessCode.FUND_UPDATED,
+    );
   }
 
   @Post(':id/default')
@@ -77,8 +85,11 @@ export class FundsController {
   async setDefault(
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<FundEntity> {
-    return this.fundsService.setDefault(profileId, id);
+  ): Promise<OperationResult<FundEntity>> {
+    return operationResult(
+      await this.fundsService.setDefault(profileId, id),
+      SuccessCode.FUND_SET_AS_DEFAULT,
+    );
   }
 
   @Post(':id/archive')
@@ -89,8 +100,11 @@ export class FundsController {
   async archive(
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<FundEntity> {
-    return this.fundsService.archive(profileId, id);
+  ): Promise<OperationResult<FundEntity>> {
+    return operationResult(
+      await this.fundsService.archive(profileId, id),
+      SuccessCode.FUND_ARCHIVED,
+    );
   }
 
   @Post(':id/unarchive')
@@ -101,8 +115,11 @@ export class FundsController {
   async unarchive(
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<FundEntity> {
-    return this.fundsService.unarchive(profileId, id);
+  ): Promise<OperationResult<FundEntity>> {
+    return operationResult(
+      await this.fundsService.unarchive(profileId, id),
+      SuccessCode.FUND_UNARCHIVED,
+    );
   }
 
   @Delete(':id')
@@ -113,7 +130,8 @@ export class FundsController {
   async delete(
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<{ message: string }> {
-    return this.fundsService.delete(profileId, id);
+  ): Promise<OperationResult<null>> {
+    await this.fundsService.delete(profileId, id);
+    return operationResult(null, SuccessCode.FUND_DELETED);
   }
 }

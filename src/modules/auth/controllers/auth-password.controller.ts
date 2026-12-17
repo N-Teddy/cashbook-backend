@@ -2,10 +2,12 @@ import { Body, Controller, HttpCode, HttpStatus, Post, Res, UseGuards } from '@n
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { AppConfigService } from '../../../common/config/config.service';
+import { SuccessCode } from '../../../common/constants/success-codes';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { Public } from '../../../common/decorators/public.decorator';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { AuthResponse } from '../../../common/interfaces/auth.interface';
+import { OperationResult, operationResult } from '../../../common/interfaces/operation-result';
 import { UserEntity } from '../../../database/entities/user.entity';
 import { setAuthCookies } from '../auth-cookies.util';
 import { ChangePasswordDto } from '../dto/change-password.dto';
@@ -32,8 +34,9 @@ export class AuthPasswordController {
   async changePassword(
     @CurrentUser() user: UserEntity,
     @Body() dto: ChangePasswordDto,
-  ): Promise<{ message: string }> {
-    return this.passwordService.changePassword(user, dto);
+  ): Promise<OperationResult<null>> {
+    await this.passwordService.changePassword(user, dto);
+    return operationResult(null, SuccessCode.AUTH_PASSWORD_UPDATED);
   }
 
   @Public()
@@ -41,8 +44,9 @@ export class AuthPasswordController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Request password reset OTP code' })
   @ApiResponse({ status: 200, description: 'Password reset OTP dispatched.' })
-  async forgotPassword(@Body() dto: ForgotPasswordDto): Promise<{ message: string }> {
-    return this.passwordService.forgotPassword(dto);
+  async forgotPassword(@Body() dto: ForgotPasswordDto): Promise<OperationResult<null>> {
+    await this.passwordService.forgotPassword(dto);
+    return operationResult(null, SuccessCode.AUTH_PASSWORD_RESET_REQUESTED);
   }
 
   @Public()
@@ -55,8 +59,11 @@ export class AuthPasswordController {
   })
   async verifyResetCode(
     @Body() dto: VerifyResetCodeDto,
-  ): Promise<{ message: string; resetToken: string }> {
-    return this.passwordService.verifyResetCode(dto);
+  ): Promise<OperationResult<{ resetToken: string }>> {
+    return operationResult(
+      await this.passwordService.verifyResetCode(dto),
+      SuccessCode.AUTH_RESET_CODE_VERIFIED,
+    );
   }
 
   @Public()
@@ -64,8 +71,9 @@ export class AuthPasswordController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Reset password with OTP code' })
   @ApiResponse({ status: 200, description: 'Password reset successfully.' })
-  async resetPassword(@Body() dto: ResetPasswordDto): Promise<{ message: string }> {
-    return this.passwordService.resetPassword(dto);
+  async resetPassword(@Body() dto: ResetPasswordDto): Promise<OperationResult<null>> {
+    await this.passwordService.resetPassword(dto);
+    return operationResult(null, SuccessCode.AUTH_PASSWORD_RESET);
   }
 
   @Public()
@@ -76,9 +84,9 @@ export class AuthPasswordController {
   async linkAccount(
     @Body() dto: LinkAccountDto,
     @Res({ passthrough: true }) res: Response,
-  ): Promise<AuthResponse> {
+  ): Promise<OperationResult<AuthResponse>> {
     const result = await this.passwordService.linkAccount(dto);
     setAuthCookies(res, this.configService, result.tokens);
-    return result;
+    return operationResult(result, SuccessCode.AUTH_ACCOUNT_LINKED);
   }
 }

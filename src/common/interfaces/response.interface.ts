@@ -1,14 +1,5 @@
-import { NotificationStyle, Severity } from '../constants/response-codes';
-
-export interface StandardResponse<T> {
-  success: true;
-  code: number;
-  messageKey: string;
-  message: string;
-  notificationStyle?: NotificationStyle;
-  silent?: boolean;
-  data: T;
-}
+import { ErrorCode } from '../constants/error-codes';
+import { SuccessCode } from '../constants/success-codes';
 
 export interface PaginationMeta {
   itemCount: number;
@@ -18,31 +9,26 @@ export interface PaginationMeta {
   currentPage: number;
 }
 
-export interface PaginatedResponse<T> {
+export interface ApiResponse<T> {
   success: true;
-  code: number;
-  messageKey: string;
-  message: string;
-  notificationStyle?: NotificationStyle;
-  silent?: boolean;
-  data: T[];
-  meta: PaginationMeta;
-}
-
-export interface ErrorResponsePayload {
-  code: number;
-  message: string;
-  messageKey: string;
-  severity: Severity;
-  notificationStyle: NotificationStyle;
-  details?: unknown;
-  hint?: string;
-  retryAfter?: number;
+  statusCode: number;
+  /** Present on mutations; `message` is its translation in the request's language. */
+  successCode?: SuccessCode;
+  message?: string;
+  /** True when a client should not announce this result (every GET, and background mutations). */
+  silent: boolean;
+  data: T;
+  meta?: PaginationMeta;
   timestamp: string;
-  path: string;
 }
 
-export interface ErrorResponse {
+export interface ApiErrorResponse {
   success: false;
-  error: ErrorResponsePayload;
+  statusCode: number;
+  errorCode: ErrorCode;
+  /** errorCode translated in the request's language. */
+  message: string;
+  details?: Record<string, unknown>;
+  path: string;
+  timestamp: string;
 }

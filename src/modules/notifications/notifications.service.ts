@@ -5,6 +5,14 @@ import * as handlebars from 'handlebars';
 import * as nodemailer from 'nodemailer';
 import { AppConfigService } from '../../common/config/config.service';
 import { OtpType } from '../../common/enums/otp-type.enum';
+import { I18nService } from '../../common/i18n/i18n.service';
+
+const TEMPLATE_BY_TYPE: Record<OtpType, string> = {
+  [OtpType.EMAIL_VERIFICATION]: 'otp-verification',
+  [OtpType.PASSWORD_RESET]: 'password-reset',
+  [OtpType.ACCOUNT_LINKING]: 'account-linking',
+  [OtpType.PIN_RESET]: 'pin-reset',
+};
 
 @Injectable()
 export class NotificationsService {
@@ -12,7 +20,10 @@ export class NotificationsService {
   private transporter: nodemailer.Transporter;
   private templateCache: Map<string, handlebars.TemplateDelegate> = new Map();
 
-  constructor(private readonly configService: AppConfigService) {
+  constructor(
+    private readonly configService: AppConfigService,
+    private readonly i18n: I18nService,
+  ) {
     this.transporter = nodemailer.createTransport({
       host: this.configService.smtpHost,
       port: this.configService.smtpPort,
@@ -59,33 +70,18 @@ export class NotificationsService {
   }
 
   async sendOtpEmail(to: string, code: string, type: OtpType): Promise<void> {
-    let subject = 'Cashbook Verification Code';
-    let title = 'Verify Your Email Address';
-    let actionText = 'Use the verification code below to complete your email verification:';
-    let templateName = 'otp-verification';
+    // Language of the request that triggered the email (set by ResponseInterceptor).
+    const lang = this.i18n.current();
+    const { otp, footer } = this.i18n.email(lang);
+    const { subject, title, actionText, notice } = otp[type];
+    const templateName = TEMPLATE_BY_TYPE[type];
 
-    if (type === OtpType.PASSWORD_RESET) {
-      subject = 'Cashbook Password Reset Code';
-      title = 'Reset Your Password';
-      actionText = 'Use the security code below to reset your Cashbook account password:';
-      templateName = 'password-reset';
-    } else if (type === OtpType.ACCOUNT_LINKING) {
-      subject = 'Cashbook Account Linking Verification';
-      title = 'Link Your Password Credentials';
-      actionText =
-        'Use the verification code below to confirm linking your email/password credentials:';
-      templateName = 'account-linking';
-    } else if (type === OtpType.PIN_RESET) {
-      subject = 'Cashbook Profile PIN Reset Code';
-      title = 'Reset Your Profile PIN';
-      actionText = 'Use the security code below to reset your Cashbook profile security PIN:';
-      templateName = 'pin-reset';
-    }
-
-    const template = this.getTemplate(templateName);
-    const htmlContent = template({
+    const htmlContent = this.getTemplate(templateName)({
+      lang,
       title,
       actionText,
+      notice,
+      footer,
       code,
     });
 
