@@ -127,7 +127,14 @@ export class TemplatesService {
     await this.assertOwnedRefs(profileId, dto);
 
     Object.assign(template, dto);
-    return this.templatesRepository.save(template);
+    // The relations loaded by findOne would override the FK columns on save; let the columns decide.
+    template.account = undefined;
+    template.fund = undefined;
+    template.collection = undefined;
+    template.place = undefined;
+    template.category = undefined;
+    await this.templatesRepository.save(template);
+    return this.findOne(profileId, id);
   }
 
   async archive(profileId: string, id: string): Promise<TemplateEntity> {

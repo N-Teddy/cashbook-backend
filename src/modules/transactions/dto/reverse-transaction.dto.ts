@@ -14,7 +14,7 @@ export class ReverseTransactionDto {
     description: 'Reversal date (ISO 8601 string, defaults to now)',
     example: '2026-09-02T13:00:00.000Z',
   })
-  @IsDateString()
+  @IsDateString({ strict: true })
   @IsOptional()
   reversalDate?: string;
 }

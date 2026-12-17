@@ -61,11 +61,11 @@ export class TransactionMetadataService {
           type: transaction.type,
         });
       }
-      transaction.people = await this.refs.people(profileId, dto.personIds);
+      transaction.people = await this.refs.people(profileId, dto.personIds ?? []); // null clears
     }
 
     if (dto.tagSlugs !== undefined) {
-      transaction.tags = await this.refs.tags(profileId, dto.tagSlugs);
+      transaction.tags = await this.refs.tags(profileId, dto.tagSlugs ?? []); // null clears
     }
 
     // The relations loaded by findOne would override the FK columns on save; let the columns decide.

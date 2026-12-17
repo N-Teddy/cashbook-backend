@@ -32,7 +32,7 @@ export class WithdrawFundDto {
 
   @ApiPropertyOptional({ example: '2026-09-03T10:00:00Z', description: 'Withdrawal date' })
   @IsOptional()
-  @IsDateString()
+  @IsDateString({ strict: true })
   date?: string;
 
   @ApiPropertyOptional({

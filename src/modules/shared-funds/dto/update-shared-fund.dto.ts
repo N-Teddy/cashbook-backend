@@ -1,11 +1,21 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEnum, IsNumber, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import {
+  IsEnum,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  MaxLength,
+  Min,
+} from 'class-validator';
+import { IsOptionalNotNull } from '../../../common/decorators/is-optional-not-null.decorator';
 import { SharedFundStatus } from '../../../common/enums/shared-fund-status.enum';
 
 export class UpdateSharedFundDto {
   @ApiPropertyOptional({ example: 'Updated Trip Name', description: 'Shared fund display name' })
   @IsString()
-  @IsOptional()
+  @IsOptionalNotNull()
+  @IsNotEmpty()
   @MaxLength(100)
   name?: string;
 

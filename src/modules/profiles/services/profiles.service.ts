@@ -50,7 +50,7 @@ export class ProfilesService {
     });
 
     const isFirstProfile = existingProfiles.length === 0;
-    const isDefault = dto.isDefault !== undefined ? dto.isDefault : isFirstProfile;
+    const isDefault = dto.isDefault ?? isFirstProfile; // null counts as omitted
 
     // Validate everything before touching other profiles, so a rejected create changes nothing.
     if (dto.isLockEnabled && !dto.pin) {
@@ -152,7 +152,7 @@ export class ProfilesService {
       profile.isLockEnabled = true;
     }
 
-    if (dto.isBiometricEnabled !== undefined) profile.isBiometricEnabled = dto.isBiometricEnabled;
+    if (dto.isBiometricEnabled != null) profile.isBiometricEnabled = dto.isBiometricEnabled;
 
     if (dto.isDefault) {
       await this.profileRepository.update({ userId }, { isDefault: false });

@@ -72,7 +72,7 @@ export class CreateTransactionDto {
     description: 'Transaction date (ISO 8601 string)',
     example: '2026-09-02T12:00:00.000Z',
   })
-  @IsDateString()
+  @IsDateString({ strict: true })
   @IsNotEmpty()
   date: string;
 

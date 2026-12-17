@@ -9,7 +9,7 @@ export class ReconcileAccountDto {
 
   @ApiProperty({ required: false, description: 'ISO date, defaults to now' })
   @IsOptional()
-  @IsDateString()
+  @IsDateString({ strict: true })
   reconciliationDate?: string;
 
   @ApiProperty({ required: false })

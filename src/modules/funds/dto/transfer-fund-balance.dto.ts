@@ -37,7 +37,7 @@ export class TransferFundBalanceDto {
 
   @ApiPropertyOptional({ example: '2026-09-03T10:00:00Z', description: 'Transaction date' })
   @IsOptional()
-  @IsDateString()
+  @IsDateString({ strict: true })
   date?: string;
 
   @ApiPropertyOptional({

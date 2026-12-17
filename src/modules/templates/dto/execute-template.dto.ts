@@ -20,7 +20,7 @@ export class ExecuteTemplateDto {
     example: '2026-09-03T10:00:00Z',
     description: 'Transaction execution timestamp',
   })
-  @IsDateString()
+  @IsDateString({ strict: true })
   @IsOptional()
   date?: string;
 

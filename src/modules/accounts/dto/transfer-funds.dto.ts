@@ -28,7 +28,7 @@ export class TransferFundsDto {
 
   @ApiProperty({ required: false, description: 'ISO date, defaults to now' })
   @IsOptional()
-  @IsDateString()
+  @IsDateString({ strict: true })
   date?: string;
 
   @ApiProperty({ required: false })

@@ -1,11 +1,13 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsBoolean, IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsBoolean, IsEnum, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsOptionalNotNull } from '../../../common/decorators/is-optional-not-null.decorator';
 import { FundType } from '../../../common/enums/fund-type.enum';
 
 export class UpdateFundDto {
   @ApiPropertyOptional({ example: 'Updated Fund Name', description: 'Logical fund display name' })
   @IsString()
-  @IsOptional()
+  @IsOptionalNotNull()
+  @IsNotEmpty()
   @MaxLength(100)
   name?: string;
 
@@ -15,7 +17,7 @@ export class UpdateFundDto {
     description: 'Logical fund type',
   })
   @IsEnum(FundType)
-  @IsOptional()
+  @IsOptionalNotNull()
   type?: FundType;
 
   @ApiPropertyOptional({ example: true, description: 'Set as default logical fund' })

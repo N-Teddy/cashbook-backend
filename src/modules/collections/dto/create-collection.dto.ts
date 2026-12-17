@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform } from 'class-transformer';
 import {
   IsBoolean,
   IsDate,
@@ -7,9 +7,21 @@ import {
   IsOptional,
   IsString,
   IsUrl,
+  isISO8601,
   MaxLength,
   MinLength,
 } from 'class-validator';
+
+/** Strings must be real calendar dates (2026-02-30 stays a string and fails IsDate). */
+const toStrictDate = ({ value }: { value: unknown }) =>
+  typeof value === 'string'
+    ? isISO8601(value, { strict: true })
+      ? new Date(value)
+      : value
+    : value == null
+      ? value
+      : new Date(value as number);
+
 import { CollectionStatus } from '../../../common/enums/collection-status.enum';
 
 export class CreateCollectionDto {
@@ -58,7 +70,7 @@ export class CreateCollectionDto {
     example: '2026-06-01T00:00:00.000Z',
   })
   @IsOptional()
-  @Type(() => Date)
+  @Transform(toStrictDate)
   @IsDate()
   startDate?: Date;
 
@@ -67,7 +79,7 @@ export class CreateCollectionDto {
     example: '2026-06-15T00:00:00.000Z',
   })
   @IsOptional()
-  @Type(() => Date)
+  @Transform(toStrictDate)
   @IsDate()
   endDate?: Date;
 }

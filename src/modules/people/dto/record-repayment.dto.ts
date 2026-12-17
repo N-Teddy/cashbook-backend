@@ -46,7 +46,7 @@ export class RecordRepaymentDto {
     description: 'Transaction date (ISO 8601 string, defaults to current time)',
     example: '2026-09-03T12:00:00.000Z',
   })
-  @IsDateString()
+  @IsDateString({ strict: true })
   @IsOptional()
   date?: string;
 

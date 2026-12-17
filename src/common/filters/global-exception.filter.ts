@@ -34,7 +34,8 @@ const CODE_BY_STATUS: Partial<Record<number, ErrorCode>> = {
 };
 
 /** Postgres rejects input the DTOs let through (bad uuid, too long, out of range, bad date). */
-const PG_BAD_INPUT = new Set(['22P02', '22001', '22003', '22007', '22008']);
+// 23502: a null reached a NOT NULL column; client input, not a server fault.
+const PG_BAD_INPUT = new Set(['22P02', '22001', '22003', '22007', '22008', '23502']);
 const PG_UNIQUE_VIOLATION = '23505';
 
 export function toAppError(exception: unknown): AppError {

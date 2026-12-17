@@ -32,7 +32,7 @@ export class DepositFundDto {
 
   @ApiPropertyOptional({ example: '2026-09-03T10:00:00Z', description: 'Deposit date' })
   @IsOptional()
-  @IsDateString()
+  @IsDateString({ strict: true })
   date?: string;
 
   @ApiPropertyOptional({

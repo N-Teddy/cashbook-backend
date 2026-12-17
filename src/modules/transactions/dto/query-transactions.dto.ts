@@ -60,12 +60,12 @@ export class QueryTransactionsDto {
   type?: TransactionType;
 
   @ApiPropertyOptional({ description: 'Filter transactions on or after this ISO date' })
-  @IsDateString()
+  @IsDateString({ strict: true })
   @IsOptional()
   startDate?: string;
 
   @ApiPropertyOptional({ description: 'Filter transactions on or before this ISO date' })
-  @IsDateString()
+  @IsDateString({ strict: true })
   @IsOptional()
   endDate?: string;
 

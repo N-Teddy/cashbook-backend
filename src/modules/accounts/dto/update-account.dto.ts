@@ -1,5 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsBoolean, IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsBoolean, IsEnum, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsOptionalNotNull } from '../../../common/decorators/is-optional-not-null.decorator';
 import { AccountType } from '../../../common/enums/account-type.enum';
 
 export class UpdateAccountDto {
@@ -8,7 +9,8 @@ export class UpdateAccountDto {
     description: 'Account display name',
   })
   @IsString()
-  @IsOptional()
+  @IsOptionalNotNull()
+  @IsNotEmpty()
   @MaxLength(100)
   name?: string;
 
@@ -18,7 +20,7 @@ export class UpdateAccountDto {
     description: 'Type of physical account',
   })
   @IsEnum(AccountType)
-  @IsOptional()
+  @IsOptionalNotNull()
   type?: AccountType;
 
   @ApiPropertyOptional({ example: '9876543210', description: 'Account or phone number associated' })
