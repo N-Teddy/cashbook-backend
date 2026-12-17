@@ -183,9 +183,8 @@ export class AuthService {
 
   async verifyEmail(dto: VerifyOtpDto): Promise<AuthResponse> {
     const cleanEmail = dto.email.toLowerCase().trim();
-    const type = dto.type || OtpType.EMAIL_VERIFICATION;
-
-    await this.otpService.verifyOtp(cleanEmail, dto.code, type);
+    // Only verification codes may open a session here; reset codes have their own endpoints.
+    await this.otpService.verifyOtp(cleanEmail, dto.code, OtpType.EMAIL_VERIFICATION);
 
     const user = await this.userRepository.findOne({
       where: { email: cleanEmail },

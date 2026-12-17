@@ -233,6 +233,8 @@ export class FundsService {
    */
   async setDefault(profileId: string, id: string): Promise<FundEntity> {
     return this.fundRepository.manager.transaction(async (manager) => {
+      // Serialize default/focus switches per profile; without it concurrent calls each clear, then each set.
+      await manager.query('SELECT 1 FROM profiles WHERE id = $1 FOR UPDATE', [profileId]);
       const fund = await manager.findOne(FundEntity, {
         where: { id, profileId },
       });

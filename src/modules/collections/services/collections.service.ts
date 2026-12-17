@@ -158,6 +158,8 @@ export class CollectionsService {
    */
   async setFocus(profileId: string, id: string): Promise<CollectionEntity> {
     return this.collectionRepository.manager.transaction(async (manager) => {
+      // Serialize default/focus switches per profile; without it concurrent calls each clear, then each set.
+      await manager.query('SELECT 1 FROM profiles WHERE id = $1 FOR UPDATE', [profileId]);
       const collection = await manager.findOne(CollectionEntity, {
         where: { id, profileId },
       });

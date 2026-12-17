@@ -75,6 +75,7 @@ async function bootstrap() {
       'Content-Type',
       'Authorization',
       'X-Profile-ID',
+      'X-Profile-Unlock',
       'X-Request-ID',
       'ngrok-skip-browser-warning',
     ],

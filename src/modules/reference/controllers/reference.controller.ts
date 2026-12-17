@@ -25,7 +25,7 @@ export class ReferenceController {
   @ApiResponse({ status: 200, description: 'List of supported countries' })
   getCountries(@Query('all') all?: string): CountryDefinition[] {
     if (all === 'true') {
-      return Object.values(this.currencyService.getSupportedCountries());
+      return this.currencyService.getAllCountries();
     }
     return this.currencyService.getSupportedCountries();
   }

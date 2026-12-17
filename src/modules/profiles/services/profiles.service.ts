@@ -18,6 +18,13 @@ import { CreateProfileDto } from '../dto/create-profile.dto';
 import { UpdateProfileDto } from '../dto/update-profile.dto';
 import { ProfilePinService } from './profile-pin.service';
 
+/** PIN columns are select:false; save() can still echo them back, so drop them from responses. */
+function stripPinInternals(profile: ProfileEntity): void {
+  delete profile.pinHash;
+  delete profile.pinFailedAttempts;
+  delete profile.pinLockedUntil;
+}
+
 @Injectable()
 export class ProfilesService {
   constructor(
@@ -45,10 +52,7 @@ export class ProfilesService {
     const isFirstProfile = existingProfiles.length === 0;
     const isDefault = dto.isDefault !== undefined ? dto.isDefault : isFirstProfile;
 
-    if (isDefault && existingProfiles.length > 0) {
-      await this.profileRepository.update({ userId }, { isDefault: false });
-    }
-
+    // Validate everything before touching other profiles, so a rejected create changes nothing.
     if (dto.isLockEnabled && !dto.pin) {
       throw new BadRequestAppException(ErrorCode.PROFILE_PIN_REQUIRED);
     }
@@ -69,8 +73,13 @@ export class ProfilesService {
       pinHash,
     });
 
-    const savedProfile = await this.profileRepository.save(profile);
-    delete savedProfile.pinHash;
+    const savedProfile = await this.profileRepository.manager.transaction(async (manager) => {
+      if (isDefault && existingProfiles.length > 0) {
+        await manager.update(ProfileEntity, { userId }, { isDefault: false });
+      }
+      return manager.save(profile);
+    });
+    stripPinInternals(savedProfile);
 
     await this.userRepository.update({ id: userId }, { profileCompleted: true });
 
@@ -143,6 +152,8 @@ export class ProfilesService {
       profile.isLockEnabled = true;
     }
 
+    if (dto.isBiometricEnabled !== undefined) profile.isBiometricEnabled = dto.isBiometricEnabled;
+
     if (dto.isDefault) {
       await this.profileRepository.update({ userId }, { isDefault: false });
       profile.isDefault = true;
@@ -152,7 +163,7 @@ export class ProfilesService {
     delete profile.pinFailedAttempts;
     delete profile.pinLockedUntil;
     const saved = await this.profileRepository.save(profile);
-    delete saved.pinHash;
+    stripPinInternals(saved);
     return saved;
   }
 

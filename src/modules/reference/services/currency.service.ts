@@ -20,9 +20,18 @@ export class CurrencyService {
    * Returns all countries supported under the active regions.
    */
   getSupportedCountries(): CountryDefinition[] {
-    return Object.values(ALL_COUNTRIES).filter((country) =>
-      this.activeRegions.includes(country.region),
-    );
+    return Object.values(ALL_COUNTRIES)
+      .filter((country) => this.activeRegions.includes(country.region))
+      .map((country) => ({
+        ...country,
+        // Only advertise currencies the API accepts (e.g. LR lists USD, which is outside active regions).
+        allowedCurrencies: country.allowedCurrencies.filter((c) => this.isCurrencySupported(c)),
+      }));
+  }
+
+  /** Every known country across all regions, unfiltered (`?all=true`). */
+  getAllCountries(): CountryDefinition[] {
+    return Object.values(ALL_COUNTRIES);
   }
 
   /**
@@ -73,7 +82,9 @@ export class CurrencyService {
       return false;
     }
     const cleanCurrency = currencyCode?.trim().toUpperCase();
-    return country.allowedCurrencies.includes(cleanCurrency);
+    return (
+      country.allowedCurrencies.includes(cleanCurrency) && this.isCurrencySupported(cleanCurrency)
+    );
   }
 
   /**
