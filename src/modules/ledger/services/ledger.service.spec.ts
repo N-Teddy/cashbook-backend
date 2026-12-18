@@ -168,6 +168,18 @@ suite('LedgerService (Postgres)', () => {
     expect((await ledger.getFundBalances(profileId)).get(fundId)).toBe(800);
   });
 
+  it('allocated per account sums positive fund shares, overspent funds count as zero', async () => {
+    const otherId = (await ds.getRepository(FundEntity).save({ profileId, name: 'Other' })).id;
+    await tx({ type: TransactionType.CONTRIBUTION, amount: 400, fundId });
+    await tx({ type: TransactionType.CONTRIBUTION, amount: 100, fundId, accountId: accountB });
+    await tx({ type: TransactionType.EXPENSE, amount: 50, fundId: otherId });
+
+    const allocated = await ledger.getAllocatedBalances(profileId);
+    expect(allocated.get(accountA)).toBe(400);
+    expect(allocated.get(accountB)).toBe(100);
+    expect((await ledger.getAllocatedBalances(profileId, undefined, accountB)).size).toBe(1);
+  });
+
   it('unassigned cash is the account balance minus what funds hold there', async () => {
     await tx({ type: TransactionType.INCOME, amount: 1000 });
     // 400 of the account's cash is moved into the fund (net zero on the account).

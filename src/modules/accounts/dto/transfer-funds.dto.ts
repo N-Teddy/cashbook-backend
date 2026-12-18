@@ -26,6 +26,16 @@ export class TransferFundsDto {
   @Min(0.01)
   amount: number;
 
+  @ApiProperty({
+    required: false,
+    example: 150,
+    description: 'Fee charged on the source account, recorded as a separate expense',
+  })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  fee?: number;
+
   @ApiProperty({ required: false, description: 'ISO date, defaults to now' })
   @IsOptional()
   @IsDateString({ strict: true })

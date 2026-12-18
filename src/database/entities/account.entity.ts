@@ -47,4 +47,7 @@ export class AccountEntity extends BaseEntity {
   archivedAt?: Date | null;
 
   currentBalance?: number;
+
+  /** Part of currentBalance set aside in funds (computed on reads, not stored). */
+  allocatedBalance?: number;
 }

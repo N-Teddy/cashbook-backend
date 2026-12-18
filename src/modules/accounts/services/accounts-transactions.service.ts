@@ -20,6 +20,9 @@ import { QueryTransactionsDto } from '../../transactions/dto/query-transactions.
 import { TransactionQueryService } from '../../transactions/services/transaction-query.service';
 import { ReconcileAccountDto, TransferFundsDto } from '../dto';
 
+/** Description of the expense a transfer fee creates; clients translate it by this exact text. */
+export const TRANSFER_FEE_DESCRIPTION = 'Transfer fee';
+
 @Injectable()
 export class AccountsTransactionsService {
   constructor(
@@ -82,8 +85,16 @@ export class AccountsTransactionsService {
       }
 
       this.currencyService.assertValidAmount(dto.amount, fromAccount.currency);
+      const fee = dto.fee ?? 0;
+      if (fee > 0) this.currencyService.assertValidAmount(fee, fromAccount.currency);
 
-      await this.balanceGuard.assertSpendable(manager, profileId, fromAccount, dto.amount);
+      // The fee leaves the source account too, so the overdraft check covers both.
+      await this.balanceGuard.assertSpendable(
+        manager,
+        profileId,
+        fromAccount,
+        new Decimal(dto.amount).plus(fee).toNumber(),
+      );
 
       const txDate = dto.date ? new Date(dto.date) : new Date();
 
@@ -111,6 +122,24 @@ export class AccountsTransactionsService {
         },
       );
 
+      // A separate expense, not a leg of the pair: reversing the transfer leaves the fee paid.
+      const feeTransaction =
+        fee > 0
+          ? await manager.save(
+              manager.create(TransactionEntity, {
+                profileId,
+                type: TransactionType.EXPENSE,
+                amount: fee,
+                currency: fromAccount.currency,
+                date: txDate,
+                description: TRANSFER_FEE_DESCRIPTION,
+                accountId: fromAccount.id,
+                isReversed: false,
+                syncStatus: DEFAULT_SYNC_STATUS,
+              }),
+            )
+          : null;
+
       const updatedFromBalance = await this.ledgerService.getAccountBalance(
         profileId,
         fromAccount.id,
@@ -125,6 +154,7 @@ export class AccountsTransactionsService {
       return {
         outboundTransaction: savedOutbound,
         inboundTransaction: savedInbound,
+        feeTransaction,
         fromAccount: {
           id: fromAccount.id,
           name: fromAccount.name,

@@ -237,6 +237,36 @@ export class LedgerService {
     return new Decimal(accountBalance).minus(assigned).toNumber();
   }
 
+  /**
+   * Money set aside in funds per account (accountId -> amount): the sum of each fund's positive
+   * share there, the same rule as getUnassignedBalance. Accounts with nothing allocated are absent.
+   */
+  async getAllocatedBalances(
+    profileId: string,
+    manager?: EntityManager,
+    accountId?: string,
+  ): Promise<Map<string, number>> {
+    const qb = this.repo(TransactionEntity, this.transactionRepository, manager)
+      .createQueryBuilder('t')
+      .select('t.account_id', 'accountId')
+      .addSelect(`COALESCE(SUM(${FUND_NET_SQL}), 0)`, 'net')
+      .where('t.profile_id = :profileId', { profileId })
+      .andWhere('t.fund_id IS NOT NULL')
+      .andWhere(ACTIVE)
+      .groupBy('t.account_id')
+      .addGroupBy('t.fund_id')
+      .setParameters(LEDGER_PARAMS);
+    if (accountId) qb.andWhere('t.account_id = :accountId', { accountId });
+
+    const totals = new Map<string, Decimal>();
+    for (const row of await qb.getRawMany<{ accountId: string; net: string }>()) {
+      const net = new Decimal(row.net || '0');
+      if (net.gt(0))
+        totals.set(row.accountId, (totals.get(row.accountId) ?? new Decimal(0)).plus(net));
+    }
+    return new Map([...totals].map(([id, v]) => [id, v.toNumber()]));
+  }
+
   /** Net balance of a fund held inside one physical account. */
   async getFundBalanceInAccount(
     profileId: string,

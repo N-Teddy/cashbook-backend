@@ -50,10 +50,14 @@ export class AccountsService {
     qb.orderBy('account.is_default', 'DESC').addOrderBy('account.name', 'ASC');
 
     const accounts = await qb.getMany();
-    const balanceMap = await this.ledgerService.getAccountBalances(profileId);
+    const [balanceMap, allocatedMap] = await Promise.all([
+      this.ledgerService.getAccountBalances(profileId),
+      this.ledgerService.getAllocatedBalances(profileId),
+    ]);
 
     return accounts.map((account) => {
       account.currentBalance = balanceMap.get(account.id) ?? 0;
+      account.allocatedBalance = allocatedMap.get(account.id) ?? 0;
       return account;
     });
   }
@@ -70,7 +74,12 @@ export class AccountsService {
       throw new NotFoundAppException(ErrorCode.ACCOUNT_NOT_FOUND);
     }
 
-    account.currentBalance = await this.ledgerService.getAccountBalance(profileId, id);
+    const [balance, allocated] = await Promise.all([
+      this.ledgerService.getAccountBalance(profileId, id),
+      this.ledgerService.getAllocatedBalances(profileId, undefined, id),
+    ]);
+    account.currentBalance = balance;
+    account.allocatedBalance = allocated.get(id) ?? 0;
     return account;
   }
 
@@ -259,6 +268,7 @@ export class AccountsService {
     account.archivedAt = null;
     const saved = await this.accountRepository.save(account);
     saved.currentBalance = account.currentBalance;
+    saved.allocatedBalance = account.allocatedBalance;
     return saved;
   }
 
