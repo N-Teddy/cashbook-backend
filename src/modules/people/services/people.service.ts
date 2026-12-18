@@ -86,6 +86,7 @@ export class PeopleService {
       name: dto.name,
       image: dto.image ?? null,
       relationship: dto.relationship ?? null,
+      phone: dto.phone ?? null,
       notes: dto.notes ?? null,
       syncStatus: DEFAULT_SYNC_STATUS,
     });
@@ -102,6 +103,7 @@ export class PeopleService {
     if (dto.name !== undefined) person.name = dto.name;
     if (dto.image !== undefined) person.image = dto.image;
     if (dto.relationship !== undefined) person.relationship = dto.relationship;
+    if (dto.phone !== undefined) person.phone = dto.phone;
     if (dto.notes !== undefined) person.notes = dto.notes;
 
     return this.personRepository.save(person);

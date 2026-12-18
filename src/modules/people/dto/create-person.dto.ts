@@ -23,6 +23,12 @@ export class CreatePersonDto {
   @MaxLength(50)
   relationship?: string;
 
+  @ApiPropertyOptional({ description: 'Phone number', example: '+237 670 521 873' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  phone?: string;
+
   @ApiPropertyOptional({
     description: 'Additional notes or contact details',
     example: 'Met at tech conference 2025',

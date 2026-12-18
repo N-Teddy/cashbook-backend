@@ -21,6 +21,9 @@ export class PersonEntity extends BaseEntity {
   @Column({ type: 'varchar', length: 50, nullable: true })
   relationship?: string | null;
 
+  @Column({ type: 'varchar', length: 30, nullable: true })
+  phone?: string | null;
+
   @Column({ type: 'text', nullable: true })
   notes?: string | null;
 
