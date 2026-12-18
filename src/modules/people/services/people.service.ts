@@ -45,7 +45,21 @@ export class PeopleService {
 
     qb.orderBy('person.name', 'ASC');
 
-    return qb.getMany();
+    const [people, balances] = await Promise.all([
+      qb.getMany(),
+      this.ledgerService.getPeopleBalances(profileId),
+    ]);
+    return people.map((p) => this.withBalance(p, balances));
+  }
+
+  private withBalance(
+    person: PersonEntity,
+    balances: Map<string, { netBalance: number; transactionCount: number }>,
+  ): PersonEntity {
+    const b = balances.get(person.id);
+    person.netBalance = b?.netBalance ?? 0;
+    person.transactionCount = b?.transactionCount ?? 0;
+    return person;
   }
 
   /**
@@ -60,7 +74,7 @@ export class PeopleService {
       throw new NotFoundAppException(ErrorCode.PERSON_NOT_FOUND);
     }
 
-    return person;
+    return this.withBalance(person, await this.ledgerService.getPeopleBalances(profileId, id));
   }
 
   /**

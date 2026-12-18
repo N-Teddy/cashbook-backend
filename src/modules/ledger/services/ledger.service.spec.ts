@@ -210,6 +210,19 @@ suite('LedgerService (Postgres)', () => {
       expect(s.netBalance).toBe(0);
     });
 
+    it('balances per person carry the net and the live entry count', async () => {
+      await withBob({ type: TransactionType.DEBT, amount: -1000 });
+      await withBob({ type: TransactionType.GIFT, amount: 200 });
+
+      expect((await ledger.getPeopleBalances(profileId)).get(personId)).toEqual({
+        netBalance: -1000,
+        transactionCount: 2,
+      });
+      expect(
+        (await ledger.getPeopleBalances(profileId, 'ffffffff-ffff-4fff-bfff-ffffffffffff')).size,
+      ).toBe(0);
+    });
+
     it('borrow -> partial write-off (negative, as writeOff now signs it) moves toward zero', async () => {
       await withBob({ type: TransactionType.DEBT, amount: -1000 });
       await withBob({ type: TransactionType.WRITE_OFF, amount: -300 });

@@ -46,6 +46,7 @@ interface DebtTotals {
   borrowed: Decimal;
   repaid: Decimal;
   writtenOff: Decimal;
+  count: number;
 }
 
 /** Only live ledger rows count: originals that were reversed and the reversal rows both net to zero. */
@@ -335,6 +336,7 @@ export class LedgerService {
         'COALESCE(SUM(CASE WHEN t.type = :writeOff THEN t.amount ELSE 0 END), 0)',
         'written_off',
       )
+      .addSelect('COUNT(DISTINCT t.id)', 'count')
       .where('t.profile_id = :profileId', { profileId })
       .andWhere(ACTIVE)
       .groupBy('p.id')
@@ -352,6 +354,7 @@ export class LedgerService {
       borrowed: string;
       repaid: string;
       written_off: string;
+      count: string;
     }>();
 
     return new Map(
@@ -362,6 +365,7 @@ export class LedgerService {
           borrowed: new Decimal(r.borrowed),
           repaid: new Decimal(r.repaid),
           writtenOff: new Decimal(r.written_off),
+          count: Number(r.count),
         },
       ]),
     );
@@ -390,6 +394,7 @@ export class LedgerService {
       borrowed: zero,
       repaid: zero,
       writtenOff: zero,
+      count: 0,
     };
 
     return {
@@ -401,6 +406,20 @@ export class LedgerService {
       totalWrittenOff: totals.writtenOff.toNumber(),
       netBalance: LedgerService.net(totals).toNumber(),
     };
+  }
+
+  /** Net balance and live entry count per person (people without entries are absent). */
+  async getPeopleBalances(
+    profileId: string,
+    personId?: string,
+  ): Promise<Map<string, { netBalance: number; transactionCount: number }>> {
+    const totals = await this.debtTotals(profileId, undefined, personId);
+    return new Map(
+      [...totals].map(([id, t]) => [
+        id,
+        { netBalance: LedgerService.net(t).toNumber(), transactionCount: t.count },
+      ]),
+    );
   }
 
   async getAllPeopleDebtSummary(

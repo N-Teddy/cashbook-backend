@@ -29,4 +29,10 @@ export class PersonEntity extends BaseEntity {
 
   @Column({ name: 'archived_at', type: 'timestamp with time zone', nullable: true })
   archivedAt?: Date | null;
+
+  /** Positive: they owe you; negative: you owe them (computed on reads, not stored). */
+  netBalance?: number;
+
+  /** Live ledger entries with this person (computed on reads, not stored). */
+  transactionCount?: number;
 }
