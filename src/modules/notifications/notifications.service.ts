@@ -19,6 +19,7 @@ export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
   private transporter: nodemailer.Transporter;
   private templateCache: Map<string, handlebars.TemplateDelegate> = new Map();
+  private logo?: Buffer;
 
   constructor(
     private readonly configService: AppConfigService,
@@ -47,26 +48,20 @@ export class NotificationsService {
       return cached;
     }
 
-    const templatePath = path.join(__dirname, 'templates', `${templateName}.hbs`);
-    let source: string;
-    try {
-      source = fs.readFileSync(templatePath, 'utf8');
-    } catch (_err) {
-      // Fallback path check if executed from dist or src
-      const altPath = path.join(
-        process.cwd(),
-        'src',
-        'modules',
-        'notifications',
-        'templates',
-        `${templateName}.hbs`,
-      );
-      source = fs.readFileSync(altPath, 'utf8');
-    }
-
-    const compiled = handlebars.compile(source);
+    const compiled = handlebars.compile(this.readAsset(`${templateName}.hbs`).toString('utf8'));
     this.templateCache.set(templateName, compiled);
     return compiled;
+  }
+
+  private readAsset(file: string): Buffer {
+    try {
+      return fs.readFileSync(path.join(__dirname, 'templates', file));
+    } catch (_err) {
+      // Fallback path check if executed from dist or src
+      return fs.readFileSync(
+        path.join(process.cwd(), 'src', 'modules', 'notifications', 'templates', file),
+      );
+    }
   }
 
   async sendOtpEmail(to: string, code: string, type: OtpType): Promise<void> {
@@ -85,12 +80,22 @@ export class NotificationsService {
       code,
     });
 
+    this.logo ??= this.readAsset('logo.png');
+
     try {
       await this.transporter.sendMail({
         from: this.configService.smtpFrom,
         to,
         subject,
         html: htmlContent,
+        // Inline (cid) PNG: Gmail and Outlook do not render SVG or data: images.
+        attachments: [
+          {
+            filename: 'cashbook.png',
+            content: this.logo,
+            cid: 'cashbook-logo',
+          },
+        ],
       });
 
       this.logger.log(

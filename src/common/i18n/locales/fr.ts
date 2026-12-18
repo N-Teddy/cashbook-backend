@@ -412,35 +412,35 @@ export const fr: Locale = {
       [OtpType.EMAIL_VERIFICATION]: {
         subject: 'Code de vérification Cashbook',
         title: 'Vérifiez votre adresse e-mail',
-        actionText: 'Utilisez le code ci-dessous pour finaliser la vérification de votre e-mail :',
+        actionText:
+          'Saisissez ce code dans Cashbook pour confirmer que cette adresse e-mail est bien la vôtre.',
         notice:
-          "Ce code expirera dans <strong>15 minutes</strong>. Si vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail.",
+          'Ce code expire dans <strong>15 minutes</strong>. Si vous n’avez pas créé de compte Cashbook, ignorez cet e-mail.',
       },
       [OtpType.PASSWORD_RESET]: {
         subject: 'Code de réinitialisation du mot de passe Cashbook',
         title: 'Réinitialisez votre mot de passe',
-        actionText:
-          'Utilisez le code de sécurité ci-dessous pour réinitialiser le mot de passe de votre compte Cashbook :',
+        actionText: 'Saisissez ce code dans Cashbook pour choisir un nouveau mot de passe.',
         notice:
-          "Ce code de sécurité expirera dans <strong>15 minutes</strong>. Si vous n'avez pas demandé de réinitialisation, sécurisez votre compte.",
+          'Ce code expire dans <strong>15 minutes</strong>. Si vous n’avez pas demandé cette réinitialisation, ignorez cet e-mail. Votre mot de passe reste inchangé.',
       },
       [OtpType.ACCOUNT_LINKING]: {
         subject: "Vérification de l'association de compte Cashbook",
-        title: 'Associez vos identifiants',
+        title: 'Ajoutez un mot de passe à votre compte',
         actionText:
-          "Utilisez le code ci-dessous pour confirmer l'association de vos identifiants e-mail/mot de passe :",
+          'Saisissez ce code dans Cashbook pour vous connecter aussi avec cette adresse e-mail et un mot de passe.',
         notice:
-          "Ce code expirera dans <strong>15 minutes</strong>. Saisissez-le pour terminer l'association de vos identifiants e-mail/mot de passe à votre compte.",
+          'Ce code expire dans <strong>15 minutes</strong>. Si vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail.',
       },
       [OtpType.PIN_RESET]: {
         subject: 'Code de réinitialisation du PIN de profil Cashbook',
         title: 'Réinitialisez le PIN de votre profil',
         actionText:
-          'Utilisez le code de sécurité ci-dessous pour réinitialiser le PIN de sécurité de votre profil Cashbook :',
+          'Saisissez ce code dans Cashbook pour définir un nouveau PIN pour votre profil.',
         notice:
-          "Ce code de sécurité expirera dans <strong>15 minutes</strong>. Si vous n'avez pas demandé de réinitialisation du PIN, sécurisez votre compte immédiatement.",
+          'Ce code expire dans <strong>15 minutes</strong>. Si vous n’avez pas demandé cette réinitialisation, ignorez cet e-mail. Votre PIN reste inchangé.',
       },
     },
-    footer: 'Cashbook Backend &bull; Espace financier multi-profils',
+    footer: 'Vous recevez cet e-mail car un code a été demandé pour cette adresse dans Cashbook.',
   },
 };

@@ -385,34 +385,35 @@ export const en: Locale = {
     otp: {
       [OtpType.EMAIL_VERIFICATION]: {
         subject: 'Cashbook Verification Code',
-        title: 'Verify Your Email Address',
-        actionText: 'Use the verification code below to complete your email verification:',
+        title: 'Verify your email address',
+        actionText: 'Enter this code in Cashbook to confirm this email address is yours.',
         notice:
-          'This code will expire in <strong>15 minutes</strong>. If you did not request this, please ignore this email.',
+          'This code expires in <strong>15 minutes</strong>. If you didn’t create a Cashbook account, you can ignore this email.',
       },
       [OtpType.PASSWORD_RESET]: {
         subject: 'Cashbook Password Reset Code',
-        title: 'Reset Your Password',
-        actionText: 'Use the security code below to reset your Cashbook account password:',
+        title: 'Reset your password',
+        actionText: 'Enter this code in Cashbook to choose a new password.',
         notice:
-          'This security code will expire in <strong>15 minutes</strong>. If you did not request a password reset, please secure your account.',
+          'This code expires in <strong>15 minutes</strong>. If you didn’t ask to reset your password, ignore this email. Your password stays the same.',
       },
       [OtpType.ACCOUNT_LINKING]: {
         subject: 'Cashbook Account Linking Verification',
-        title: 'Link Your Password Credentials',
+        title: 'Add a password to your account',
         actionText:
-          'Use the verification code below to confirm linking your email/password credentials:',
+          'Enter this code in Cashbook to sign in with this email and a password, as well as with Google.',
         notice:
-          'This code will expire in <strong>15 minutes</strong>. Enter this code to finish linking your email/password credentials to your account.',
+          'This code expires in <strong>15 minutes</strong>. If you didn’t ask for this, ignore this email.',
       },
       [OtpType.PIN_RESET]: {
         subject: 'Cashbook Profile PIN Reset Code',
-        title: 'Reset Your Profile PIN',
-        actionText: 'Use the security code below to reset your Cashbook profile security PIN:',
+        title: 'Reset your profile PIN',
+        actionText: 'Enter this code in Cashbook to set a new PIN for your profile.',
         notice:
-          'This security code will expire in <strong>15 minutes</strong>. If you did not request a profile PIN reset, please secure your account immediately.',
+          'This code expires in <strong>15 minutes</strong>. If you didn’t ask to reset your PIN, ignore this email. Your PIN stays the same.',
       },
     },
-    footer: 'Cashbook Backend &bull; Multi-Tenant Financial Workspace',
+    footer:
+      'You are receiving this email because a code was requested for this address in Cashbook.',
   },
 };
