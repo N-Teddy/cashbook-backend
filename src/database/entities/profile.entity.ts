@@ -44,6 +44,18 @@ export class ProfileEntity extends BaseEntity {
   @Column({ name: 'pin_failed_attempts', type: 'int', default: 0, select: false })
   pinFailedAttempts?: number;
 
+  /** Default categories hidden in this profile (design: "Hidden defaults"). */
+  @Column('text', {
+    name: 'hidden_category_slugs',
+    array: true,
+    default: () => "'{}'",
+    select: false,
+  })
+  hiddenCategorySlugs?: string[];
+
+  @Column('text', { name: 'hidden_tag_slugs', array: true, default: () => "'{}'", select: false })
+  hiddenTagSlugs?: string[];
+
   @Column({
     name: 'pin_locked_until',
     type: 'timestamp with time zone',

@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { CategoryPurpose } from '../../../common/enums/category-purpose.enum';
 import { CategoryType } from '../../../common/enums/category-type.enum';
 import { CategoryEntity } from '../../../database/entities/category.entity';
 import { TagEntity } from '../../../database/entities/tag.entity';
@@ -61,6 +62,7 @@ export class CategoriesTagsSeederService implements OnApplicationBootstrap {
       },
       {
         slug: 'salary',
+        purpose: CategoryPurpose.INCOME,
         name: 'Salary',
         type: CategoryType.FIXED,
         icon: 'wallet',
@@ -106,6 +108,7 @@ export class CategoriesTagsSeederService implements OnApplicationBootstrap {
       },
       {
         slug: 'investments',
+        purpose: CategoryPurpose.BOTH,
         name: 'Investments',
         type: CategoryType.FIXED,
         icon: 'trending-up',
@@ -126,6 +129,9 @@ export class CategoriesTagsSeederService implements OnApplicationBootstrap {
         const cat = this.categoryRepository.create(catData);
         await this.categoryRepository.save(cat);
         this.logger.log(`Seeded default category: ${catData.slug}`);
+      } else if (catData.purpose && existing.purpose !== catData.purpose) {
+        // Defaults seeded before categories had a purpose.
+        await this.categoryRepository.update(existing.slug, { purpose: catData.purpose });
       }
     }
   }

@@ -28,6 +28,9 @@ export class TagEntity extends TypeOrmBaseEntity {
   @Column({ type: 'varchar', length: 100 })
   name: string;
 
+  @Column({ type: 'varchar', length: 30, nullable: true })
+  color?: string | null;
+
   @Column({ name: 'sync_status', type: 'varchar', length: 30, default: 'synced' })
   syncStatus: string;
 

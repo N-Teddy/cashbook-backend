@@ -104,6 +104,34 @@ export class CategoriesController {
     );
   }
 
+  @Post(':slug/hide')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Hide a default category in the active profile' })
+  @ApiResponse({ status: 200, description: 'Default category hidden in this profile.' })
+  async hide(
+    @ActiveProfile() profileId: string,
+    @Param('slug') slug: string,
+  ): Promise<OperationResult<CategoryEntity>> {
+    return operationResult(
+      await this.categoriesService.setHidden(profileId, slug, true),
+      SuccessCode.CATEGORY_HIDDEN,
+    );
+  }
+
+  @Post(':slug/unhide')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Show a hidden default category again in the active profile' })
+  @ApiResponse({ status: 200, description: 'Default category shown again.' })
+  async unhide(
+    @ActiveProfile() profileId: string,
+    @Param('slug') slug: string,
+  ): Promise<OperationResult<CategoryEntity>> {
+    return operationResult(
+      await this.categoriesService.setHidden(profileId, slug, false),
+      SuccessCode.CATEGORY_SHOWN,
+    );
+  }
+
   @Delete(':slug')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Soft delete a custom category (Owner only)' })

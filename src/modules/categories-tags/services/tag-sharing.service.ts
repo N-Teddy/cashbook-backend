@@ -77,12 +77,14 @@ export class TagSharingService {
           slug: targetSlug,
           profileId: targetProfile.id,
           name: tag.name,
+          color: tag.color,
           syncStatus: 'synced',
         });
         await this.tagRepository.save(clonedTag);
       } else if (existingTargetTag.deletedAt) {
         existingTargetTag.deletedAt = null;
         existingTargetTag.archivedAt = null;
+        existingTargetTag.color = tag.color;
         existingTargetTag.name = tag.name;
         await this.tagRepository.save(existingTargetTag);
       }

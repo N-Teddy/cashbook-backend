@@ -276,6 +276,8 @@ export const fr: Locale = {
       'Vous ne pouvez gérer que les catégories de votre profil actif.',
     [ErrorCode.CATEGORY_SYSTEM_NOT_SHAREABLE]:
       'Les catégories par défaut sont disponibles partout et ne peuvent pas être partagées.',
+    [ErrorCode.CATEGORY_NOT_DEFAULT]:
+      'Seules les catégories par défaut peuvent être masquées. Archivez plutôt vos propres catégories.',
     [ErrorCode.TAG_NOT_FOUND]: 'Étiquette introuvable.',
     [ErrorCode.TAG_ALREADY_EXISTS]:
       'Une étiquette nommée « {{name}} » existe déjà dans votre profil.',
@@ -286,6 +288,8 @@ export const fr: Locale = {
     [ErrorCode.TAG_NOT_OWNED]: 'Vous ne pouvez gérer que les étiquettes de votre profil actif.',
     [ErrorCode.TAG_SYSTEM_NOT_SHAREABLE]:
       'Les étiquettes par défaut sont disponibles partout et ne peuvent pas être partagées.',
+    [ErrorCode.TAG_NOT_DEFAULT]:
+      'Seules les étiquettes par défaut peuvent être masquées. Archivez plutôt vos propres étiquettes.',
     [ErrorCode.SHARE_TARGET_PROFILES_REQUIRED]:
       'Choisissez au moins un autre de vos profils avec lequel partager.',
     [ErrorCode.SHARE_TARGET_PROFILES_INVALID]:
@@ -399,13 +403,17 @@ export const fr: Locale = {
     [SuccessCode.CATEGORY_ARCHIVED]: 'Catégorie archivée.',
     [SuccessCode.CATEGORY_UNARCHIVED]: 'Catégorie restaurée.',
     [SuccessCode.CATEGORY_DELETED]: 'Catégorie supprimée.',
-    [SuccessCode.CATEGORY_SHARING_UPDATED]: 'Catégorie partagée.',
+    [SuccessCode.CATEGORY_SHARING_UPDATED]: 'Catégorie copiée.',
+    [SuccessCode.CATEGORY_HIDDEN]: 'Catégorie masquée dans ce profil.',
+    [SuccessCode.CATEGORY_SHOWN]: 'Catégorie de nouveau affichée.',
     [SuccessCode.TAG_CREATED]: 'Étiquette créée.',
     [SuccessCode.TAG_UPDATED]: 'Étiquette mise à jour.',
     [SuccessCode.TAG_ARCHIVED]: 'Étiquette archivée.',
     [SuccessCode.TAG_UNARCHIVED]: 'Étiquette restaurée.',
     [SuccessCode.TAG_DELETED]: 'Étiquette supprimée.',
-    [SuccessCode.TAG_SHARING_UPDATED]: 'Étiquette partagée.',
+    [SuccessCode.TAG_SHARING_UPDATED]: 'Étiquette copiée.',
+    [SuccessCode.TAG_HIDDEN]: 'Étiquette masquée dans ce profil.',
+    [SuccessCode.TAG_SHOWN]: 'Étiquette de nouveau affichée.',
   },
   email: {
     otp: {

@@ -10,6 +10,7 @@ import {
   BaseEntity as TypeOrmBaseEntity,
   UpdateDateColumn,
 } from 'typeorm';
+import { CategoryPurpose } from '../../common/enums/category-purpose.enum';
 import { CategoryType } from '../../common/enums/category-type.enum';
 import { ProfileEntity } from './profile.entity';
 
@@ -31,6 +32,9 @@ export class CategoryEntity extends TypeOrmBaseEntity {
 
   @Column({ type: 'enum', enum: CategoryType, default: CategoryType.OPTIONAL })
   type: CategoryType;
+
+  @Column({ type: 'varchar', length: 10, default: CategoryPurpose.EXPENSE })
+  purpose: CategoryPurpose;
 
   @Column({ type: 'varchar', length: 100, nullable: true })
   icon?: string | null;

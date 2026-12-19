@@ -25,6 +25,15 @@ export class TransactionsController {
     return this.transactionQueryService.findAll(profileId, query);
   }
 
+  @Get('summary')
+  @ApiOperation({
+    summary: 'Count, income and expense totals of the transactions matching the filters',
+  })
+  @ApiResponse({ status: 200, description: 'Totals of the matching transactions.' })
+  async summary(@ActiveProfile() profileId: string, @Query() query: QueryTransactionsDto) {
+    return this.transactionQueryService.summary(profileId, query);
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get transaction details by ID' })
   @ApiParam({ name: 'id', description: 'Transaction UUID', type: 'string' })

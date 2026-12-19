@@ -255,6 +255,8 @@ export const en: Locale = {
     [ErrorCode.CATEGORY_NOT_OWNED]: 'You can only manage categories owned by your active profile.',
     [ErrorCode.CATEGORY_SYSTEM_NOT_SHAREABLE]:
       'Default categories are available everywhere and cannot be shared.',
+    [ErrorCode.CATEGORY_NOT_DEFAULT]:
+      'Only default categories can be hidden. Archive your own categories instead.',
     [ErrorCode.TAG_NOT_FOUND]: 'Tag not found.',
     [ErrorCode.TAG_ALREADY_EXISTS]: "A tag named '{{name}}' already exists in your profile.",
     [ErrorCode.TAG_IN_USE]:
@@ -263,6 +265,7 @@ export const en: Locale = {
     [ErrorCode.TAG_NOT_OWNED]: 'You can only manage tags owned by your active profile.',
     [ErrorCode.TAG_SYSTEM_NOT_SHAREABLE]:
       'Default tags are available everywhere and cannot be shared.',
+    [ErrorCode.TAG_NOT_DEFAULT]: 'Only default tags can be hidden. Archive your own tags instead.',
     [ErrorCode.SHARE_TARGET_PROFILES_REQUIRED]:
       'Choose at least one of your other profiles to share with.',
     [ErrorCode.SHARE_TARGET_PROFILES_INVALID]:
@@ -373,13 +376,17 @@ export const en: Locale = {
     [SuccessCode.CATEGORY_ARCHIVED]: 'Category archived.',
     [SuccessCode.CATEGORY_UNARCHIVED]: 'Category restored.',
     [SuccessCode.CATEGORY_DELETED]: 'Category deleted.',
-    [SuccessCode.CATEGORY_SHARING_UPDATED]: 'Category shared.',
+    [SuccessCode.CATEGORY_SHARING_UPDATED]: 'Category copied.',
+    [SuccessCode.CATEGORY_HIDDEN]: 'Category hidden in this profile.',
+    [SuccessCode.CATEGORY_SHOWN]: 'Category shown again.',
     [SuccessCode.TAG_CREATED]: 'Tag created.',
     [SuccessCode.TAG_UPDATED]: 'Tag updated.',
     [SuccessCode.TAG_ARCHIVED]: 'Tag archived.',
     [SuccessCode.TAG_UNARCHIVED]: 'Tag restored.',
     [SuccessCode.TAG_DELETED]: 'Tag deleted.',
-    [SuccessCode.TAG_SHARING_UPDATED]: 'Tag shared.',
+    [SuccessCode.TAG_SHARING_UPDATED]: 'Tag copied.',
+    [SuccessCode.TAG_HIDDEN]: 'Tag hidden in this profile.',
+    [SuccessCode.TAG_SHOWN]: 'Tag shown again.',
   },
   email: {
     otp: {

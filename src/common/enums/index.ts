@@ -1,5 +1,6 @@
 export * from './account-type.enum';
 export * from './auth-provider.enum';
+export * from './category-purpose.enum';
 export * from './category-type.enum';
 export * from './collection-status.enum';
 export * from './fund-type.enum';

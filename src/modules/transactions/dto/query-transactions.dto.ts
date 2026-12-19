@@ -1,6 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
+  IsArray,
   IsDateString,
   IsEnum,
   IsInt,
@@ -43,6 +44,26 @@ export class QueryTransactionsDto {
   @IsString()
   @IsOptional()
   tagSlug?: string;
+
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'Tag slugs (repeated or comma-separated); entries must carry all of them',
+  })
+  @IsOptional()
+  @Transform(({ value }) =>
+    (Array.isArray(value) ? value : String(value).split(',')).filter(Boolean),
+  )
+  @IsArray()
+  @IsString({ each: true })
+  tagSlugs?: string[];
+
+  @ApiPropertyOptional({ description: 'Only income and expenses that have no category' })
+  @IsOptionalBoolean()
+  uncategorized?: boolean;
+
+  @ApiPropertyOptional({ description: 'Only entries without any tag' })
+  @IsOptionalBoolean()
+  untagged?: boolean;
 
   @ApiPropertyOptional({ description: 'Filter by associated Person ID' })
   @IsUUID()

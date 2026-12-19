@@ -79,6 +79,7 @@ export class CategorySharingService {
           profileId: targetProfile.id,
           name: category.name,
           type: category.type,
+          purpose: category.purpose,
           icon: category.icon,
           color: category.color,
           syncStatus: 'synced',
@@ -89,6 +90,7 @@ export class CategorySharingService {
         existingTargetCategory.archivedAt = null;
         existingTargetCategory.name = category.name;
         existingTargetCategory.type = category.type;
+        existingTargetCategory.purpose = category.purpose;
         existingTargetCategory.icon = category.icon;
         existingTargetCategory.color = category.color;
         await this.categoryRepository.save(existingTargetCategory);

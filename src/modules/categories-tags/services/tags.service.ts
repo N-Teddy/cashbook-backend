@@ -9,16 +9,23 @@ import {
   NotFoundAppException,
 } from '../../../common/exceptions/app.exception';
 import { generateSlug } from '../../../common/utils/slug.util';
+import { ProfileEntity } from '../../../database/entities/profile.entity';
 import { TagEntity } from '../../../database/entities/tag.entity';
 import { CreateTagDto } from '../dto/create-tag.dto';
 import { QueryTagsDto } from '../dto/query-tags.dto';
 import { UpdateTagDto } from '../dto/update-tag.dto';
+import { readHidden, setHidden } from '../hidden-labels.util';
+
+/** A tag as the profile sees it: how much it is used and whether this profile hid it. */
+export type TagView = TagEntity & { transactionCount: number; hidden: boolean };
 
 @Injectable()
 export class TagsService {
   constructor(
     @InjectRepository(TagEntity)
     private readonly tagRepository: Repository<TagEntity>,
+    @InjectRepository(ProfileEntity)
+    private readonly profileRepository: Repository<ProfileEntity>,
   ) {}
 
   /**
@@ -26,7 +33,7 @@ export class TagsService {
    * 1. System defaults (profileId IS NULL)
    * 2. Custom tags owned by active profile (profileId = :profileId)
    */
-  async findAll(profileId: string, query: QueryTagsDto): Promise<TagEntity[]> {
+  async findAll(profileId: string, query: QueryTagsDto): Promise<TagView[]> {
     const qb = this.tagRepository
       .createQueryBuilder('tag')
       .where('(tag.profile_id IS NULL OR tag.profile_id = :profileId)', { profileId });
@@ -37,7 +44,35 @@ export class TagsService {
 
     qb.orderBy('tag.name', 'ASC');
 
-    return qb.getMany();
+    const [tags, usage, hidden] = await Promise.all([
+      qb.getMany(),
+      this.tagRepository.query(
+        `SELECT tt.tag_slug AS slug, COUNT(*)::int AS count
+           FROM transaction_tags tt
+           JOIN transactions t ON t.id = tt.transaction_id
+          WHERE t.profile_id = $1
+          GROUP BY tt.tag_slug`,
+        [profileId],
+      ) as Promise<{ slug: string; count: number }[]>,
+      readHidden(this.profileRepository, profileId, 'hiddenTagSlugs'),
+    ]);
+    const used = new Map(usage.map((u) => [u.slug, u.count]));
+    return tags.map((tag) =>
+      Object.assign(tag, {
+        transactionCount: used.get(tag.slug) ?? 0,
+        hidden: hidden.includes(tag.slug),
+      }),
+    );
+  }
+
+  /** Hide or show a default tag in this profile; other profiles keep seeing it. */
+  async setHidden(profileId: string, slug: string, hidden: boolean): Promise<TagEntity> {
+    const tag = await this.findBySlug(profileId, slug);
+    if (tag.profileId) {
+      throw new BadRequestAppException(ErrorCode.TAG_NOT_DEFAULT);
+    }
+    await setHidden(this.profileRepository, profileId, 'hiddenTagSlugs', slug, hidden);
+    return Object.assign(tag, { hidden });
   }
 
   /**
@@ -74,6 +109,7 @@ export class TagsService {
       if (existing.deletedAt) {
         existing.deletedAt = null;
         existing.name = dto.name;
+        existing.color = dto.color ?? null;
         existing.archivedAt = null;
         return this.tagRepository.save(existing);
       }
@@ -84,6 +120,7 @@ export class TagsService {
       slug,
       profileId,
       name: dto.name,
+      color: dto.color ?? null,
       syncStatus: 'synced',
     });
 
@@ -98,6 +135,7 @@ export class TagsService {
     const tag = await this.findOwnedOrThrow(profileId, slug);
 
     if (dto.name !== undefined) tag.name = dto.name;
+    if (dto.color !== undefined) tag.color = dto.color;
 
     return this.tagRepository.save(tag);
   }

@@ -101,6 +101,34 @@ export class TagsController {
     );
   }
 
+  @Post(':slug/hide')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Hide a default tag in the active profile' })
+  @ApiResponse({ status: 200, description: 'Default tag hidden in this profile.' })
+  async hide(
+    @ActiveProfile() profileId: string,
+    @Param('slug') slug: string,
+  ): Promise<OperationResult<TagEntity>> {
+    return operationResult(
+      await this.tagsService.setHidden(profileId, slug, true),
+      SuccessCode.TAG_HIDDEN,
+    );
+  }
+
+  @Post(':slug/unhide')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Show a hidden default tag again in the active profile' })
+  @ApiResponse({ status: 200, description: 'Default tag shown again.' })
+  async unhide(
+    @ActiveProfile() profileId: string,
+    @Param('slug') slug: string,
+  ): Promise<OperationResult<TagEntity>> {
+    return operationResult(
+      await this.tagsService.setHidden(profileId, slug, false),
+      SuccessCode.TAG_SHOWN,
+    );
+  }
+
   @Delete(':slug')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Soft delete a custom tag (Owner only)' })
