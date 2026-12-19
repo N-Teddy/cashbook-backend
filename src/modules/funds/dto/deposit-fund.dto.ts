@@ -37,6 +37,11 @@ export class DepositFundDto {
   @IsString({ each: true })
   tagSlugs?: string[];
 
+  @ApiPropertyOptional({ description: 'Place where the money moved (UUID)' })
+  @IsOptional()
+  @IsUUID()
+  placeId?: string;
+
   @ApiPropertyOptional({ example: '2026-09-03T10:00:00Z', description: 'Deposit date' })
   @IsOptional()
   @IsDateString({ strict: true })

@@ -264,6 +264,7 @@ export class FundsTransactionsService {
     const category = dto.categorySlug
       ? await this.refs.category(profileId, dto.categorySlug)
       : undefined;
+    if (dto.placeId) await this.refs.place(profileId, dto.placeId);
 
     this.currencyService.assertValidAmount(dto.amount, account.currency);
     const validAmount = this.currencyService.round(dto.amount, account.currency);
@@ -276,6 +277,7 @@ export class FundsTransactionsService {
       amount: validAmount,
       currency: account.currency,
       categorySlug: category?.slug,
+      placeId: dto.placeId ?? null,
       date: dto.date ? new Date(dto.date) : new Date(),
       description: dto.description || `Deposit to fund '${fund.name}'`,
       people: person ? [person] : undefined,
@@ -340,6 +342,7 @@ export class FundsTransactionsService {
       const category = dto.categorySlug
         ? await this.refs.category(profileId, dto.categorySlug, manager)
         : undefined;
+      if (dto.placeId) await this.refs.place(profileId, dto.placeId);
 
       const transaction = manager.create(TransactionEntity, {
         profileId,
@@ -349,6 +352,7 @@ export class FundsTransactionsService {
         amount: dto.amount,
         currency: account.currency,
         categorySlug: category?.slug,
+        placeId: dto.placeId ?? null,
         date: dto.date ? new Date(dto.date) : new Date(),
         description: dto.description || `Expense from fund '${fund.name}'`,
         people: person ? [person] : undefined,
