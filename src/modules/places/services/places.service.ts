@@ -10,7 +10,7 @@ import {
 } from '../../../common/exceptions/app.exception';
 import { PlaceEntity } from '../../../database/entities/place.entity';
 import { TransactionEntity } from '../../../database/entities/transaction.entity';
-import { LedgerService } from '../../ledger/services/ledger.service';
+import { LedgerService, type SummaryRange } from '../../ledger/services/ledger.service';
 import { UploadService } from '../../upload/services/upload.service';
 import { CreatePlaceDto } from '../dto/create-place.dto';
 import { QueryPlacesDto } from '../dto/query-places.dto';
@@ -51,7 +51,16 @@ export class PlacesService {
 
     qb.orderBy('place.name', 'ASC');
 
-    return qb.getMany();
+    const [places, usage] = await Promise.all([
+      qb.getMany(),
+      this.ledgerService.getUsage(profileId, 'place_id'),
+    ]);
+    for (const place of places) {
+      const used = usage.get(place.id);
+      place.transactionCount = used?.count ?? 0;
+      place.lastUsedAt = used?.lastUsedAt ?? null;
+    }
+    return places;
   }
 
   /**
@@ -141,8 +150,8 @@ export class PlacesService {
   /**
    * Retrieves aggregated financial summary for a place (UC-606).
    */
-  async getSummary(profileId: string, id: string) {
-    return this.ledgerService.getPlaceSummary(profileId, id);
+  async getSummary(profileId: string, id: string, range?: SummaryRange) {
+    return this.ledgerService.getPlaceSummary(profileId, id, undefined, range);
   }
 
   async uploadImage(

@@ -33,4 +33,9 @@ export class PlaceEntity extends BaseEntity {
 
   @Column({ name: 'archived_at', type: 'timestamp with time zone', nullable: true })
   archivedAt?: Date | null;
+
+  /** Computed: live transactions at this place (list only). */
+  transactionCount?: number;
+  /** Computed: date of the latest transaction here (list only). */
+  lastUsedAt?: string | null;
 }

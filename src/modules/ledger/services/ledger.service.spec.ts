@@ -4,6 +4,7 @@ import { TransactionType } from '../../../common/enums/transaction-type.enum';
 import * as entities from '../../../database/entities';
 import {
   AccountEntity,
+  CategoryEntity,
   CollectionEntity,
   FundEntity,
   PersonEntity,
@@ -199,6 +200,42 @@ suite('LedgerService (Postgres)', () => {
     expect(await ledger.getAccountBalance(profileId, accountA)).toBe(1000);
     expect(await ledger.getUnassignedBalance(profileId, accountA)).toBe(600);
     expect(await ledger.getUnassignedBalance(profileId, accountB)).toBe(0);
+  });
+
+  it('place summary: totals and spending by category within a period, usage per place', async () => {
+    const placeId = (await ds.getRepository(PlaceEntity).save({ profileId, name: 'Market' })).id;
+    await ds.getRepository(CategoryEntity).save({ slug: 'food-spec', profileId, name: 'Food' });
+    const day = (d: string) => new Date(`${d}T12:00:00Z`);
+    await tx({
+      type: TransactionType.EXPENSE,
+      amount: 300,
+      placeId,
+      categorySlug: 'food-spec',
+      date: day('2026-12-02'),
+    });
+    await tx({
+      type: TransactionType.EXPENSE,
+      amount: 200,
+      placeId,
+      categorySlug: 'food-spec',
+      date: day('2026-12-05'),
+    });
+    await tx({ type: TransactionType.EXPENSE, amount: 400, placeId, date: day('2026-12-06') });
+    await tx({ type: TransactionType.INCOME, amount: 50, placeId, date: day('2026-12-07') });
+    await tx({ type: TransactionType.EXPENSE, amount: 999, placeId, date: day('2026-11-30') });
+
+    const dec = await ledger.getPlaceSummary(profileId, placeId, undefined, {
+      startDate: '2026-12-01',
+      endDate: '2026-12-31',
+    });
+    expect(dec).toMatchObject({ totalExpense: 900, totalIncome: 50, transactionCount: 4 });
+    expect(dec.byCategory).toEqual([
+      { categorySlug: 'food-spec', amount: 500 },
+      { categorySlug: null, amount: 400 },
+    ]);
+    const usage = (await ledger.getUsage(profileId, 'place_id')).get(placeId);
+    expect(usage?.count).toBe(5);
+    expect(usage?.lastUsedAt.slice(0, 10)).toBe('2026-12-07');
   });
 
   it('loans, repayments and gifts with a fund move that fund', async () => {

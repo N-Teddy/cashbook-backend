@@ -29,6 +29,7 @@ import { OperationResult, operationResult } from '../../../common/interfaces/ope
 import { PlaceEntity } from '../../../database/entities/place.entity';
 import { CreatePlaceDto } from '../dto/create-place.dto';
 import { QueryPlacesDto } from '../dto/query-places.dto';
+import { SummaryQueryDto } from '../dto/summary-query.dto';
 import { UpdatePlaceDto } from '../dto/update-place.dto';
 import { PlacesService } from '../services/places.service';
 
@@ -63,8 +64,12 @@ export class PlacesController {
   @ApiOperation({ summary: 'Get financial summary and metrics for a place' })
   @ApiParam({ name: 'id', description: 'Place UUID', type: 'string' })
   @ApiResponse({ status: 200, description: 'Place financial summary.' })
-  async getSummary(@ActiveProfile() profileId: string, @Param('id', ParseUUIDPipe) id: string) {
-    return this.placesService.getSummary(profileId, id);
+  async getSummary(
+    @ActiveProfile() profileId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() range: SummaryQueryDto,
+  ) {
+    return this.placesService.getSummary(profileId, id, range);
   }
 
   @Post()
