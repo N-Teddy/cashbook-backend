@@ -559,7 +559,7 @@ export class LedgerService {
   /** Live transaction count and last date per place or collection (id -> usage). */
   async getUsage(
     profileId: string,
-    column: 'collection_id' | 'place_id',
+    column: 'collection_id' | 'place_id' | 'template_id',
     manager?: EntityManager,
   ): Promise<Map<string, { count: number; lastUsedAt: string; spent: number }>> {
     const rows = await this.repo(TransactionEntity, this.transactionRepository, manager)

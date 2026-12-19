@@ -71,6 +71,15 @@ export class TemplatesController {
     );
   }
 
+  @Post(':id/unarchive')
+  @ApiOperation({ summary: 'Restore an archived template' })
+  async unarchive(@ActiveProfile() profileId: string, @Param('id', ParseUUIDPipe) id: string) {
+    return operationResult(
+      await this.templatesService.unarchive(profileId, id),
+      SuccessCode.TEMPLATE_RESTORED,
+    );
+  }
+
   @Post(':id/execute')
   @ApiOperation({ summary: 'Execute a template to create a new transaction' })
   @ApiResponse({ status: 201, description: 'Transaction generated from template successfully' })

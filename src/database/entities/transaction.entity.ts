@@ -66,6 +66,11 @@ export class TransactionEntity extends BaseEntity {
   @Column({ name: 'collection_id', type: 'uuid', nullable: true })
   collectionId?: string | null;
 
+  /** The template this entry was recorded from, for its usage history. */
+  @Index()
+  @Column({ name: 'template_id', type: 'uuid', nullable: true })
+  templateId?: string | null;
+
   @ManyToOne(() => CollectionEntity, { onDelete: 'SET NULL', nullable: true })
   @JoinColumn({ name: 'collection_id' })
   collection?: CollectionEntity | null;

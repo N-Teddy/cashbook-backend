@@ -30,6 +30,11 @@ export class QueryTransactionsDto {
   @IsOptional()
   collectionId?: string;
 
+  @ApiPropertyOptional({ description: 'Filter by Template ID' })
+  @IsUUID()
+  @IsOptional()
+  templateId?: string;
+
   @ApiPropertyOptional({ description: 'Filter by Place ID' })
   @IsUUID()
   @IsOptional()

@@ -206,6 +206,8 @@ export const fr: Locale = {
     [ErrorCode.TEMPLATE_ARCHIVED_EXECUTE]: 'Un modèle archivé ne peut pas être utilisé.',
     [ErrorCode.TEMPLATE_AMOUNT_REQUIRED]:
       'Indiquez un montant dans le modèle ou lors de son utilisation.',
+    [ErrorCode.TEMPLATE_TO_ACCOUNT_REQUIRED]: 'Choisissez le compte qui reçoit l’argent.',
+    [ErrorCode.TEMPLATE_PERSON_REQUIRED]: 'Choisissez la personne qui donne ou reçoit le cadeau.',
     [ErrorCode.TEMPLATE_ACCOUNT_REQUIRED]:
       'Indiquez un compte dans le modèle ou lors de son utilisation.',
     [ErrorCode.REPORT_START_AFTER_END]:
@@ -375,6 +377,7 @@ export const fr: Locale = {
     [SuccessCode.TEMPLATE_CREATED]: 'Modèle créé.',
     [SuccessCode.TEMPLATE_UPDATED]: 'Modèle mis à jour.',
     [SuccessCode.TEMPLATE_ARCHIVED]: 'Modèle archivé.',
+    [SuccessCode.TEMPLATE_RESTORED]: 'Modèle restauré.',
     [SuccessCode.TEMPLATE_EXECUTED]: 'Transaction enregistrée à partir du modèle.',
 
     // ── Group D: people, places, shared-funds, categories-tags ──

@@ -190,6 +190,8 @@ export const en: Locale = {
     [ErrorCode.TEMPLATE_ARCHIVED_UPDATE]: 'An archived template cannot be edited.',
     [ErrorCode.TEMPLATE_ARCHIVED_EXECUTE]: 'An archived template cannot be used.',
     [ErrorCode.TEMPLATE_AMOUNT_REQUIRED]: 'Provide an amount in the template or when using it.',
+    [ErrorCode.TEMPLATE_TO_ACCOUNT_REQUIRED]: 'Choose the account the money goes to.',
+    [ErrorCode.TEMPLATE_PERSON_REQUIRED]: 'Choose who the gift is for or from.',
     [ErrorCode.TEMPLATE_ACCOUNT_REQUIRED]: 'Provide an account in the template or when using it.',
     [ErrorCode.REPORT_START_AFTER_END]: 'The start date must be on or before the end date.',
 
@@ -347,6 +349,7 @@ export const en: Locale = {
     [SuccessCode.TEMPLATE_CREATED]: 'Template created.',
     [SuccessCode.TEMPLATE_UPDATED]: 'Template updated.',
     [SuccessCode.TEMPLATE_ARCHIVED]: 'Template archived.',
+    [SuccessCode.TEMPLATE_RESTORED]: 'Template restored.',
     [SuccessCode.TEMPLATE_EXECUTED]: 'Transaction recorded from template.',
 
     // ── Group D: people, places, shared-funds, categories-tags ──

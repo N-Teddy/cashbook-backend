@@ -1,6 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  IsArray,
+  IsBoolean,
   IsEnum,
+  IsIn,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -10,6 +13,9 @@ import {
   Min,
 } from 'class-validator';
 import { TransactionType } from '../../../common/enums/transaction-type.enum';
+
+export const TEMPLATE_COLLECTION_POLICIES = ['focus', 'specific', 'none'] as const;
+export type TemplateCollectionPolicy = (typeof TEMPLATE_COLLECTION_POLICIES)[number];
 
 export class CreateTemplateDto {
   @ApiProperty({ example: 'Breakfast at Bakery', description: 'Template name' })
@@ -68,4 +74,35 @@ export class CreateTemplateDto {
   @IsOptional()
   @MaxLength(500)
   description?: string;
+
+  @ApiPropertyOptional({ description: 'Transfer templates: destination account' })
+  @IsUUID()
+  @IsOptional()
+  toAccountId?: string;
+
+  @ApiPropertyOptional({ description: 'Gift templates: the person' })
+  @IsUUID()
+  @IsOptional()
+  personId?: string;
+
+  @ApiPropertyOptional({ description: 'Gift templates: true when the gift is received' })
+  @IsBoolean()
+  @IsOptional()
+  received?: boolean;
+
+  @ApiPropertyOptional({ description: 'Show in the favorites' })
+  @IsBoolean()
+  @IsOptional()
+  favorite?: boolean;
+
+  @ApiPropertyOptional({ enum: TEMPLATE_COLLECTION_POLICIES })
+  @IsIn(TEMPLATE_COLLECTION_POLICIES)
+  @IsOptional()
+  collectionPolicy?: TemplateCollectionPolicy;
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsArray()
+  @IsString({ each: true })
+  @IsOptional()
+  tagSlugs?: string[];
 }

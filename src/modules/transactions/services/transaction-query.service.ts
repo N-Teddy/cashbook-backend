@@ -42,6 +42,10 @@ export class TransactionQueryService {
       qb.andWhere('transaction.fund_id = :fundId', { fundId: query.fundId });
     }
 
+    if (query.templateId) {
+      qb.andWhere('transaction.template_id = :templateId', { templateId: query.templateId });
+    }
+
     if (query.collectionId) {
       qb.andWhere('transaction.collection_id = :collectionId', {
         collectionId: query.collectionId,
