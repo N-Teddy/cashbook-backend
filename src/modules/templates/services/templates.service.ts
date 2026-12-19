@@ -242,7 +242,8 @@ export class TemplatesService {
         date,
         description,
       });
-      await this.mark(manager, id, [r.outboundTransaction.id, r.inboundTransaction.id]);
+      // One use: only the outgoing side carries the template, so the count stays right.
+      await this.mark(manager, id, [r.outboundTransaction.id]);
       return this.label(profileId, r.outboundTransaction.id, labels);
     }
 

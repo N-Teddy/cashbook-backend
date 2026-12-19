@@ -103,7 +103,7 @@ describe('TemplatesService.execute', () => {
     });
   });
 
-  it('records a transfer and marks both sides', async () => {
+  it('records a transfer and marks its outgoing side', async () => {
     const { service, accounts, manager } = setup({
       type: TransactionType.TRANSFER,
       toAccountId: 'acc-2',
@@ -114,7 +114,7 @@ describe('TemplatesService.execute', () => {
       PROFILE,
       expect.objectContaining({ fromAccountId: 'acc-1', toAccountId: 'acc-2', amount: 500 }),
     );
-    expect(manager.update).toHaveBeenCalledWith(expect.anything(), ['out', 'in'], {
+    expect(manager.update).toHaveBeenCalledWith(expect.anything(), ['out'], {
       templateId: 'tpl-1',
     });
   });
