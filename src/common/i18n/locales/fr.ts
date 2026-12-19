@@ -192,6 +192,8 @@ export const fr: Locale = {
     [ErrorCode.COLLECTION_NOT_OPEN]: 'La collection « {{name}} » a le statut {{status}}.',
     [ErrorCode.COLLECTION_ARCHIVED_CANNOT_FOCUS]:
       'Une collection archivée ne peut pas devenir la collection active.',
+    [ErrorCode.COLLECTION_FOCUS_UNTIL_PAST]:
+      'Choisissez aujourd’hui ou une date ultérieure pour la fin du mode Focus.',
     [ErrorCode.COLLECTION_HAS_TRANSACTIONS]:
       'Cette collection contient des transactions. Elle ne peut pas être supprimée, mais vous pouvez l’archiver.',
     [ErrorCode.TEMPLATE_NOT_FOUND]: 'Modèle introuvable.',
@@ -363,6 +365,9 @@ export const fr: Locale = {
     [SuccessCode.COLLECTION_CREATED]: 'Collection créée.',
     [SuccessCode.COLLECTION_UPDATED]: 'Collection mise à jour.',
     [SuccessCode.COLLECTION_FOCUSED]: 'Collection définie comme collection active.',
+    [SuccessCode.COLLECTION_ENTRIES_ADDED]: 'Transactions ajoutées à la collection.',
+    [SuccessCode.COLLECTION_ENTRIES_REMOVED]: 'Transactions retirées de la collection.',
+    [SuccessCode.COLLECTION_IMAGE_UPLOADED]: 'Couverture de la collection mise à jour.',
     [SuccessCode.COLLECTION_UNFOCUSED]: 'Collection retirée de la collection active.',
     [SuccessCode.COLLECTION_ARCHIVED]: 'Collection archivée.',
     [SuccessCode.COLLECTION_UNARCHIVED]: 'Collection restaurée.',

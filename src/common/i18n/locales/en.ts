@@ -179,6 +179,7 @@ export const en: Locale = {
     [ErrorCode.COLLECTION_NOT_OPEN]: 'The collection “{{name}}” is {{status}}.',
     [ErrorCode.COLLECTION_ARCHIVED_CANNOT_FOCUS]:
       'An archived collection cannot be set as the active focus.',
+    [ErrorCode.COLLECTION_FOCUS_UNTIL_PAST]: 'Choose today or a later date to end Focus Mode.',
     [ErrorCode.COLLECTION_HAS_TRANSACTIONS]:
       'This collection has transactions. It cannot be deleted, but you can archive it.',
     [ErrorCode.TEMPLATE_NOT_FOUND]: 'Template not found.',
@@ -336,6 +337,9 @@ export const en: Locale = {
     [SuccessCode.COLLECTION_CREATED]: 'Collection created.',
     [SuccessCode.COLLECTION_UPDATED]: 'Collection updated.',
     [SuccessCode.COLLECTION_FOCUSED]: 'Collection set as active focus.',
+    [SuccessCode.COLLECTION_ENTRIES_ADDED]: 'Transactions added to the collection.',
+    [SuccessCode.COLLECTION_ENTRIES_REMOVED]: 'Transactions removed from the collection.',
+    [SuccessCode.COLLECTION_IMAGE_UPLOADED]: 'Collection cover updated.',
     [SuccessCode.COLLECTION_UNFOCUSED]: 'Collection removed from active focus.',
     [SuccessCode.COLLECTION_ARCHIVED]: 'Collection archived.',
     [SuccessCode.COLLECTION_UNARCHIVED]: 'Collection restored.',

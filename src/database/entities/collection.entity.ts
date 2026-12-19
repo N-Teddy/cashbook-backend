@@ -25,11 +25,19 @@ export class CollectionEntity extends BaseEntity {
   @Column({ type: 'varchar', length: 30, nullable: true })
   color?: string | null;
 
+  /** Illustrated cover shown when there is no photo (travel, wedding, construction…). */
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  cover?: string | null;
+
   @Column({ type: 'enum', enum: CollectionStatus, default: CollectionStatus.ACTIVE })
   status: CollectionStatus;
 
   @Column({ name: 'is_focus', type: 'boolean', default: false })
   isFocus: boolean;
+
+  /** When Focus Mode ends by itself; null keeps it on until turned off. */
+  @Column({ name: 'focus_until', type: 'timestamp with time zone', nullable: true })
+  focusUntil?: Date | null;
 
   @Column({ name: 'start_date', type: 'timestamp with time zone', nullable: true })
   startDate?: Date | null;
@@ -42,4 +50,9 @@ export class CollectionEntity extends BaseEntity {
 
   @Column({ name: 'archived_at', type: 'timestamp with time zone', nullable: true })
   archivedAt?: Date | null;
+
+  /** Computed: live transactions in this collection (list only). */
+  transactionCount?: number;
+  /** Computed: expenses in this collection (list only). */
+  spent?: number;
 }

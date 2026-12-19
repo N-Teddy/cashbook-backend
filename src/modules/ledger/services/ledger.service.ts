@@ -33,6 +33,12 @@ interface Summary {
   transactionCount: number;
   /** Expenses per category (null = uncategorized), largest first. */
   byCategory: { categorySlug: string | null; amount: number }[];
+  /** Expenses per account, largest first. */
+  byAccount: { accountId: string | null; amount: number }[];
+  /** Expenses per place (null = no place), largest first. */
+  byPlace: { placeId: string | null; amount: number }[];
+  /** Income per account, largest first. */
+  incomeByAccount: { accountId: string | null; amount: number }[];
 }
 
 /** Optional date range of a summary (ISO dates, inclusive). */
@@ -491,7 +497,7 @@ export class LedgerService {
       if (range.endDate) qb.andWhere('t.date < :end', { end: endDateExclusive(range.endDate) });
       return qb;
     };
-    const [row, categories] = await Promise.all([
+    const [row, groups] = await Promise.all([
       base()
         .select('COALESCE(SUM(CASE WHEN t.type = :income THEN t.amount ELSE 0 END), 0)', 'income')
         .addSelect(
@@ -500,14 +506,41 @@ export class LedgerService {
         )
         .addSelect('COUNT(*)', 'count')
         .getRawOne<{ income: string; expense: string; count: string }>(),
+      // One grouped pass; the breakdowns below are sums over its rows.
       base()
-        .select('t.category_slug', 'slug')
+        .select('t.type', 'type')
+        .addSelect('t.category_slug', 'slug')
+        .addSelect('t.account_id', 'account')
+        .addSelect('t.place_id', 'place')
         .addSelect('SUM(t.amount)', 'amount')
-        .andWhere('t.type = :expense')
-        .groupBy('t.category_slug')
-        .orderBy('amount', 'DESC')
-        .getRawMany<{ slug: string | null; amount: string }>(),
+        .andWhere('t.type IN (:income, :expense)')
+        .groupBy('t.type')
+        .addGroupBy('t.category_slug')
+        .addGroupBy('t.account_id')
+        .addGroupBy('t.place_id')
+        .getRawMany<{
+          type: TransactionType;
+          slug: string | null;
+          account: string | null;
+          place: string | null;
+          amount: string;
+        }>(),
     ]);
+    const by = <K extends string>(
+      type: TransactionType,
+      key: 'slug' | 'account' | 'place',
+      name: K,
+    ): ({ amount: number } & Record<K, string | null>)[] => {
+      const sums = new Map<string | null, Decimal>();
+      for (const g of groups.filter((x) => x.type === type))
+        sums.set(g[key], (sums.get(g[key]) ?? new Decimal(0)).plus(g.amount));
+      return [...sums]
+        .sort((a, b) => b[1].comparedTo(a[1]))
+        .map(
+          ([k, v]) =>
+            ({ [name]: k, amount: v.toNumber() }) as { amount: number } & Record<K, string | null>,
+        );
+    };
 
     const income = new Decimal(row?.income ?? '0');
     const expense = new Decimal(row?.expense ?? '0');
@@ -516,10 +549,10 @@ export class LedgerService {
       totalExpense: expense.toNumber(),
       netAmount: income.minus(expense).toNumber(),
       transactionCount: Number(row?.count ?? 0),
-      byCategory: categories.map((c) => ({
-        categorySlug: c.slug,
-        amount: new Decimal(c.amount).toNumber(),
-      })),
+      byCategory: by(TransactionType.EXPENSE, 'slug', 'categorySlug'),
+      byAccount: by(TransactionType.EXPENSE, 'account', 'accountId'),
+      byPlace: by(TransactionType.EXPENSE, 'place', 'placeId'),
+      incomeByAccount: by(TransactionType.INCOME, 'account', 'accountId'),
     };
   }
 
@@ -528,21 +561,27 @@ export class LedgerService {
     profileId: string,
     column: 'collection_id' | 'place_id',
     manager?: EntityManager,
-  ): Promise<Map<string, { count: number; lastUsedAt: string }>> {
+  ): Promise<Map<string, { count: number; lastUsedAt: string; spent: number }>> {
     const rows = await this.repo(TransactionEntity, this.transactionRepository, manager)
       .createQueryBuilder('t')
       .select(`t.${column}`, 'id')
       .addSelect('COUNT(*)', 'count')
       .addSelect('MAX(t.date)', 'last')
+      .addSelect('COALESCE(SUM(CASE WHEN t.type = :expense THEN t.amount ELSE 0 END), 0)', 'spent')
+      .setParameter('expense', TransactionType.EXPENSE)
       .where('t.profile_id = :profileId', { profileId })
       .andWhere(`t.${column} IS NOT NULL`)
       .andWhere(ACTIVE)
       .groupBy(`t.${column}`)
-      .getRawMany<{ id: string; count: string; last: Date | string }>();
+      .getRawMany<{ id: string; count: string; last: Date | string; spent: string }>();
     return new Map(
       rows.map((r) => [
         r.id,
-        { count: Number(r.count), lastUsedAt: new Date(r.last).toISOString() },
+        {
+          count: Number(r.count),
+          lastUsedAt: new Date(r.last).toISOString(),
+          spent: new Decimal(r.spent).toNumber(),
+        },
       ]),
     );
   }
@@ -551,6 +590,7 @@ export class LedgerService {
     profileId: string,
     collectionId: string,
     manager?: EntityManager,
+    range?: SummaryRange,
   ): Promise<CollectionSummary> {
     const collection = await this.repo(
       CollectionEntity,
@@ -564,7 +604,7 @@ export class LedgerService {
 
     return {
       collectionId: collection.id,
-      ...(await this.summarize(profileId, 'collection_id', collectionId, manager)),
+      ...(await this.summarize(profileId, 'collection_id', collectionId, manager, range)),
     };
   }
 

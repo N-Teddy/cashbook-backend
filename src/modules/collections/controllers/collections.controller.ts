@@ -10,14 +10,26 @@ import {
   Patch,
   Post,
   Query,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { FileInterceptor } from '@nestjs/platform-express';
+import {
+  ApiBody,
+  ApiConsumes,
+  ApiOperation,
+  ApiParam,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import { SuccessCode } from '../../../common/constants/success-codes';
 import { ActiveProfile } from '../../../common/decorators/active-profile.decorator';
 import { ProfileScoped } from '../../../common/decorators/profile-scoped.decorator';
 import { OperationResult, operationResult } from '../../../common/interfaces/operation-result';
 import { CollectionEntity } from '../../../database/entities/collection.entity';
 import { LedgerService } from '../../ledger/services/ledger.service';
+import { SummaryQueryDto } from '../../places/dto/summary-query.dto';
+import { CollectionEntriesDto, FocusCollectionDto } from '../dto/collection-entries.dto';
 import { CreateCollectionDto } from '../dto/create-collection.dto';
 import { QueryCollectionsDto } from '../dto/query-collections.dto';
 import { UpdateCollectionDto } from '../dto/update-collection.dto';
@@ -64,8 +76,12 @@ export class CollectionsController {
   @ApiOperation({ summary: 'Get financial summary for collection' })
   @ApiParam({ name: 'id', description: 'Collection UUID', type: 'string' })
   @ApiResponse({ status: 200, description: 'Financial summary of collection.' })
-  async getSummary(@ActiveProfile() profileId: string, @Param('id', ParseUUIDPipe) id: string) {
-    return this.ledgerService.getCollectionSummary(profileId, id);
+  async getSummary(
+    @ActiveProfile() profileId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() range: SummaryQueryDto,
+  ) {
+    return this.ledgerService.getCollectionSummary(profileId, id, undefined, range);
   }
 
   @Post()
@@ -104,10 +120,66 @@ export class CollectionsController {
   async setFocus(
     @ActiveProfile() profileId: string,
     @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: FocusCollectionDto,
   ): Promise<OperationResult<CollectionEntity>> {
     return operationResult(
-      await this.collectionsService.setFocus(profileId, id),
+      await this.collectionsService.setFocus(profileId, id, dto.until),
       SuccessCode.COLLECTION_FOCUSED,
+    );
+  }
+
+  @Post(':id/transactions')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Add existing transactions to the collection (moves them from another)',
+  })
+  @ApiParam({ name: 'id', description: 'Collection UUID', type: 'string' })
+  @ApiResponse({ status: 200, description: 'How many transactions are now in the collection.' })
+  async addEntries(
+    @ActiveProfile() profileId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CollectionEntriesDto,
+  ): Promise<OperationResult<{ count: number }>> {
+    return operationResult(
+      { count: await this.collectionsService.addEntries(profileId, id, dto.transactionIds) },
+      SuccessCode.COLLECTION_ENTRIES_ADDED,
+    );
+  }
+
+  @Post(':id/transactions/remove')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Take transactions out of the collection; they stay in the ledger' })
+  @ApiParam({ name: 'id', description: 'Collection UUID', type: 'string' })
+  @ApiResponse({ status: 200, description: 'How many transactions left the collection.' })
+  async removeEntries(
+    @ActiveProfile() profileId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CollectionEntriesDto,
+  ): Promise<OperationResult<{ count: number }>> {
+    return operationResult(
+      { count: await this.collectionsService.removeEntries(profileId, id, dto.transactionIds) },
+      SuccessCode.COLLECTION_ENTRIES_REMOVED,
+    );
+  }
+
+  @Post(':id/image')
+  @HttpCode(HttpStatus.OK)
+  @UseInterceptors(FileInterceptor('file'))
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({ summary: 'Upload a cover photo for the collection' })
+  @ApiParam({ name: 'id', description: 'Collection UUID', type: 'string' })
+  @ApiBody({
+    schema: { type: 'object', properties: { file: { type: 'string', format: 'binary' } } },
+  })
+  @ApiResponse({ status: 200, description: 'Collection cover uploaded successfully.' })
+  async uploadImage(
+    @ActiveProfile() profileId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFile() file: Express.Multer.File,
+  ): Promise<OperationResult<CollectionEntity>> {
+    return operationResult(
+      await this.collectionsService.uploadImage(profileId, id, file),
+      SuccessCode.COLLECTION_IMAGE_UPLOADED,
     );
   }
 

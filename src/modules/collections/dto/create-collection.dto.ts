@@ -4,6 +4,7 @@ import {
   IsBoolean,
   IsDate,
   IsEnum,
+  IsIn,
   IsOptional,
   IsString,
   IsUrl,
@@ -24,6 +25,15 @@ const toStrictDate = ({ value }: { value: unknown }) =>
 
 import { CollectionStatus } from '../../../common/enums/collection-status.enum';
 
+export const COLLECTION_COVERS = [
+  'travel',
+  'wedding',
+  'construction',
+  'business',
+  'celebration',
+  'custom',
+] as const;
+
 export class CreateCollectionDto {
   @ApiProperty({ description: 'Name of the collection/event', example: 'Summer Vacation 2026' })
   @IsString()
@@ -41,6 +51,14 @@ export class CreateCollectionDto {
   @IsUrl({ protocols: ['https'], require_protocol: true })
   @MaxLength(500)
   image?: string;
+
+  @ApiPropertyOptional({
+    description: 'Illustrated cover used when there is no photo',
+    enum: COLLECTION_COVERS,
+  })
+  @IsOptional()
+  @IsIn(COLLECTION_COVERS)
+  cover?: string;
 
   @ApiPropertyOptional({ description: 'Color tag for collection', example: '#E91E63' })
   @IsOptional()
