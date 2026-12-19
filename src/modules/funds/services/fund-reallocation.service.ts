@@ -81,6 +81,7 @@ export class FundReallocationService {
               fromAccountId: acc.id,
               toAccountId: acc.id,
               amount: transferAmount,
+              date: dto.date,
               description:
                 dto.notes || `Purpose transfer from '${sourceFund.name}' to '${targetFund.name}'`,
             },

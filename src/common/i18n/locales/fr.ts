@@ -120,7 +120,7 @@ export const fr: Locale = {
     [ErrorCode.ACCOUNT_HAS_TRANSACTIONS]:
       'Le compte « {{name}} » contient {{count}} transaction(s) et ne peut pas être supprimé. Archivez-le plutôt pour conserver votre historique.',
     [ErrorCode.FUND_NOT_FOUND]: 'Fonds introuvable.',
-    [ErrorCode.FUND_TRANSFER_SAME_FUND]: 'Les fonds source et destination doivent être différents.',
+    [ErrorCode.FUND_TRANSFER_SAME_FUND]: 'Choisissez un autre fonds ou un autre compte.',
     [ErrorCode.FUND_TRANSFER_ARCHIVED]:
       'Les transferts impliquant un fonds archivé ne sont pas autorisés.',
     [ErrorCode.FUND_INSUFFICIENT_BALANCE]:
@@ -348,6 +348,8 @@ export const fr: Locale = {
     [SuccessCode.FUND_TRANSFER_COMPLETED]: 'Transfert entre fonds effectué.',
     [SuccessCode.FUND_DEPOSIT_COMPLETED]: 'Dépôt sur le fonds enregistré.',
     [SuccessCode.FUND_WITHDRAWAL_COMPLETED]: 'Retrait du fonds enregistré.',
+    [SuccessCode.FUND_ALLOCATED]: 'Argent mis de côté dans le fonds.',
+    [SuccessCode.FUND_RELEASED]: 'Argent libéré du fonds.',
 
     // ── Group C: transactions, collections, templates, reports, dashboard ──
     [SuccessCode.TRANSACTION_CREATED]: 'Transaction enregistrée.',

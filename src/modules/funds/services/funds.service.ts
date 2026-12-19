@@ -3,13 +3,11 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, Repository } from 'typeorm';
 import { ErrorCode } from '../../../common/constants/error-codes';
 import { DEFAULT_SYNC_STATUS } from '../../../common/constants/sync-status.constants';
-import { TransactionType } from '../../../common/enums/transaction-type.enum';
 import {
   BadRequestAppException,
   NotFoundAppException,
 } from '../../../common/exceptions/app.exception';
 import { AccountEntity, FundEntity, TransactionEntity } from '../../../database/entities';
-import { saveLinkedPair } from '../../ledger/linked-pair.util';
 import { LedgerService } from '../../ledger/services/ledger.service';
 import { CurrencyService } from '../../reference/services/currency.service';
 import { CreateFundDto } from '../dto/create-fund.dto';
@@ -48,10 +46,14 @@ export class FundsService {
     qb.orderBy('fund.is_default', 'DESC').addOrderBy('fund.name', 'ASC');
 
     const funds = await qb.getMany();
-    const balanceMap = await this.ledgerService.getFundBalances(profileId);
+    const [balanceMap, accountCounts] = await Promise.all([
+      this.ledgerService.getFundBalances(profileId),
+      this.ledgerService.getFundAccountCounts(profileId),
+    ]);
 
     return funds.map((fund) => {
       fund.currentBalance = balanceMap.get(fund.id) ?? 0;
+      fund.accountCount = accountCounts.get(fund.id) ?? 0;
       return fund;
     });
   }
@@ -101,6 +103,8 @@ export class FundsService {
         icon: dto.icon ?? null,
         color: dto.color ?? null,
         notes: dto.notes ?? null,
+        goalAmount: dto.goalAmount ?? null,
+        goalDate: dto.goalDate ?? null,
         syncStatus: DEFAULT_SYNC_STATUS,
       });
 
@@ -151,37 +155,16 @@ export class FundsService {
             manager,
           );
         } else {
-          await manager.findOne(AccountEntity, {
-            where: { id: sourceAccount.id, profileId },
-            lock: { mode: 'pessimistic_write' },
-          });
-          const unassigned = await this.ledgerService.getUnassignedBalance(
+          await this.fundsTransactionsService.moveUnassigned(
             profileId,
-            sourceAccount.id,
+            savedFund.id,
+            {
+              accountId: sourceAccount.id,
+              amount: initialAmount,
+              description: `Initial capital allocation for fund '${savedFund.name}'`,
+            },
+            'in',
             manager,
-          );
-
-          if (unassigned < initialAmount) {
-            throw new BadRequestAppException(ErrorCode.FUND_INSUFFICIENT_UNASSIGNED_CASH, {
-              account: sourceAccount.name,
-              available: unassigned,
-              currency: sourceAccount.currency,
-            });
-          }
-
-          // Net-zero on the account: TRANSFER without fund out, CONTRIBUTION into this fund in.
-          const leg = {
-            profileId,
-            accountId: sourceAccount.id,
-            amount: initialAmount,
-            currency: sourceAccount.currency,
-            date: new Date(),
-            description: `Initial capital allocation for fund '${savedFund.name}'`,
-          };
-          await saveLinkedPair(
-            manager,
-            { ...leg, fundId: null, type: TransactionType.TRANSFER },
-            { ...leg, fundId: savedFund.id, type: TransactionType.CONTRIBUTION },
           );
         }
       }
@@ -221,6 +204,8 @@ export class FundsService {
       if (dto.icon !== undefined) fund.icon = dto.icon;
       if (dto.color !== undefined) fund.color = dto.color;
       if (dto.notes !== undefined) fund.notes = dto.notes;
+      if (dto.goalAmount !== undefined) fund.goalAmount = dto.goalAmount;
+      if (dto.goalDate !== undefined) fund.goalDate = dto.goalDate;
 
       const updated = await manager.save(fund);
       updated.currentBalance = await this.ledgerService.getFundBalance(profileId, id, manager);

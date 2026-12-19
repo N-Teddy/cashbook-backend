@@ -1,5 +1,15 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsBoolean, IsEnum, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+import {
+  IsBoolean,
+  IsDateString,
+  IsEnum,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  MaxLength,
+  Min,
+} from 'class-validator';
 import { IsOptionalNotNull } from '../../../common/decorators/is-optional-not-null.decorator';
 import { FundType } from '../../../common/enums/fund-type.enum';
 
@@ -42,4 +52,25 @@ export class UpdateFundDto {
   @IsOptional()
   @MaxLength(500)
   notes?: string;
+
+  @ApiPropertyOptional({
+    example: 250000,
+    description: 'Savings target amount (null removes it)',
+    type: Number,
+    nullable: true,
+  })
+  @IsNumber()
+  @Min(0.01)
+  @IsOptional()
+  goalAmount?: number | null;
+
+  @ApiPropertyOptional({
+    example: '2027-06-30',
+    description: 'Date to reach the target by (null removes it)',
+    type: String,
+    nullable: true,
+  })
+  @IsDateString({ strict: true })
+  @IsOptional()
+  goalDate?: string | null;
 }

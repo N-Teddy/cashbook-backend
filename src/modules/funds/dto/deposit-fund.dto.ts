@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  IsArray,
   IsDateString,
   IsNotEmpty,
   IsNumber,
@@ -29,6 +30,12 @@ export class DepositFundDto {
   @IsOptional()
   @IsString()
   categorySlug?: string;
+
+  @ApiPropertyOptional({ type: [String], description: 'Tag slugs' })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  tagSlugs?: string[];
 
   @ApiPropertyOptional({ example: '2026-09-03T10:00:00Z', description: 'Deposit date' })
   @IsOptional()

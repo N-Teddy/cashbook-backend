@@ -218,6 +218,24 @@ export class LedgerService {
     return new Map([...net].map(([id, value]) => [id, value.toNumber()]));
   }
 
+  /** How many accounts hold a non-zero share of each fund (fundId -> count). */
+  async getFundAccountCounts(profileId: string): Promise<Map<string, number>> {
+    const rows = await this.transactionRepository
+      .createQueryBuilder('t')
+      .select('t.fund_id', 'fundId')
+      .where('t.profile_id = :profileId', { profileId })
+      .andWhere('t.fund_id IS NOT NULL')
+      .andWhere(ACTIVE)
+      .groupBy('t.fund_id')
+      .addGroupBy('t.account_id')
+      .having(`SUM(${FUND_NET_SQL}) <> 0`)
+      .setParameters(LEDGER_PARAMS)
+      .getRawMany<{ fundId: string }>();
+    const counts = new Map<string, number>();
+    for (const { fundId } of rows) counts.set(fundId, (counts.get(fundId) ?? 0) + 1);
+    return counts;
+  }
+
   /**
    * Cash in an account that no fund claims: account balance minus each fund's positive share of it.
    * An overspent fund (negative share) does not free up cash for others.

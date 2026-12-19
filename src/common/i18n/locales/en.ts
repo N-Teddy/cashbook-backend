@@ -112,7 +112,7 @@ export const en: Locale = {
     [ErrorCode.ACCOUNT_HAS_TRANSACTIONS]:
       'The account “{{name}}” has {{count}} transaction(s) and cannot be deleted. Archive it instead to keep your history.',
     [ErrorCode.FUND_NOT_FOUND]: 'Fund not found.',
-    [ErrorCode.FUND_TRANSFER_SAME_FUND]: 'The source and destination funds must be different.',
+    [ErrorCode.FUND_TRANSFER_SAME_FUND]: 'Choose a different fund or a different account.',
     [ErrorCode.FUND_TRANSFER_ARCHIVED]: 'Transfers involving an archived fund are not allowed.',
     [ErrorCode.FUND_INSUFFICIENT_BALANCE]:
       'Insufficient fund balance. Available: {{available}}, requested: {{requested}}.',
@@ -321,6 +321,8 @@ export const en: Locale = {
     [SuccessCode.FUND_TRANSFER_COMPLETED]: 'Transfer between funds completed.',
     [SuccessCode.FUND_DEPOSIT_COMPLETED]: 'Deposit into the fund recorded.',
     [SuccessCode.FUND_WITHDRAWAL_COMPLETED]: 'Withdrawal from the fund recorded.',
+    [SuccessCode.FUND_ALLOCATED]: 'Money set aside in the fund.',
+    [SuccessCode.FUND_RELEASED]: 'Money released from the fund.',
 
     // ── Group C: transactions, collections, templates, reports, dashboard ──
     [SuccessCode.TRANSACTION_CREATED]: 'Transaction recorded.',

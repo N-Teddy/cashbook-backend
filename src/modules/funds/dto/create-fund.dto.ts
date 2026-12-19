@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsBoolean,
+  IsDateString,
   IsEnum,
   IsNotEmpty,
   IsNumber,
@@ -51,6 +52,17 @@ export class CreateFundDto {
   @IsOptional()
   @MaxLength(500)
   notes?: string;
+
+  @ApiPropertyOptional({ example: 250000, description: 'Savings target amount' })
+  @IsNumber()
+  @Min(0.01)
+  @IsOptional()
+  goalAmount?: number;
+
+  @ApiPropertyOptional({ example: '2027-06-30', description: 'Date to reach the target by' })
+  @IsDateString({ strict: true })
+  @IsOptional()
+  goalDate?: string;
 
   @ApiPropertyOptional({
     example: 500,

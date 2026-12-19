@@ -180,6 +180,17 @@ suite('LedgerService (Postgres)', () => {
     expect((await ledger.getAllocatedBalances(profileId, undefined, accountB)).size).toBe(1);
   });
 
+  it('account count per fund ignores accounts the fund has emptied', async () => {
+    await tx({ type: TransactionType.CONTRIBUTION, amount: 700, fundId });
+    await tx({ type: TransactionType.CONTRIBUTION, amount: 300, fundId, accountId: accountB });
+    expect((await ledger.getFundAccountCounts(profileId)).get(fundId)).toBe(2);
+    // Released from B: the fund leg leaves, the cash stays in the account without a fund.
+    await tx({ type: TransactionType.TRANSFER, amount: 300, fundId, accountId: accountB });
+    await tx({ type: TransactionType.CONTRIBUTION, amount: 300, accountId: accountB });
+    expect((await ledger.getFundAccountCounts(profileId)).get(fundId)).toBe(1);
+    expect(await ledger.getUnassignedBalance(profileId, accountB)).toBe(300);
+  });
+
   it('unassigned cash is the account balance minus what funds hold there', async () => {
     await tx({ type: TransactionType.INCOME, amount: 1000 });
     // 400 of the account's cash is moved into the fund (net zero on the account).

@@ -31,6 +31,13 @@ export class FundEntity extends BaseEntity {
   @Column({ type: 'text', nullable: true })
   notes?: string | null;
 
+  /** Savings target; both optional. Decimal comes back as a string, like transaction amounts. */
+  @Column({ name: 'goal_amount', type: 'decimal', precision: 15, scale: 3, nullable: true })
+  goalAmount?: number | null;
+
+  @Column({ name: 'goal_date', type: 'date', nullable: true })
+  goalDate?: string | null;
+
   @Column({ name: 'sync_status', type: 'varchar', length: 30, default: 'synced' })
   syncStatus: string;
 
@@ -38,4 +45,7 @@ export class FundEntity extends BaseEntity {
   archivedAt?: Date | null;
 
   currentBalance?: number;
+
+  /** Accounts holding part of this fund (list endpoint only). */
+  accountCount?: number;
 }

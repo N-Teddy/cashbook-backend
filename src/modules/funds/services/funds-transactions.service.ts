@@ -19,7 +19,7 @@ import { BalanceGuardService } from '../../ledger/services/balance-guard.service
 import { LedgerService } from '../../ledger/services/ledger.service';
 import { CurrencyService } from '../../reference/services/currency.service';
 import { TransactionRefsService } from '../../transactions/services/transaction-refs.service';
-import { DepositFundDto, TransferFundBalanceDto, WithdrawFundDto } from '../dto';
+import { DepositFundDto, MoveFundCashDto, TransferFundBalanceDto, WithdrawFundDto } from '../dto';
 
 @Injectable()
 export class FundsTransactionsService {
@@ -42,13 +42,14 @@ export class FundsTransactionsService {
   /**
    * Transfer balance between two logical funds (UC-703).
    * Supports both Intra-Account transfers (fromAccountId === toAccountId) and Inter-Account transfers.
+   * The same fund on both sides is allowed across two accounts: the fund keeps its money, in another account.
    */
   async transferPurpose(
     profileId: string,
     dto: TransferFundBalanceDto,
     outerManager?: EntityManager,
   ): Promise<{ outflowTransaction: TransactionEntity; inflowTransaction: TransactionEntity }> {
-    if (dto.fromFundId === dto.toFundId) {
+    if (dto.fromFundId === dto.toFundId && dto.fromAccountId === dto.toAccountId) {
       throw new BadRequestAppException(ErrorCode.FUND_TRANSFER_SAME_FUND);
     }
 
@@ -129,7 +130,10 @@ export class FundsTransactionsService {
       }
 
       const description =
-        dto.description || `Purpose transfer from fund '${fromFund.name}' to '${toFund.name}'`;
+        dto.description ||
+        (fromFund.id === toFund.id
+          ? `Fund '${fromFund.name}' moved from '${fromAccount.name}' to '${toAccount.name}'`
+          : `Purpose transfer from fund '${fromFund.name}' to '${toFund.name}'`);
       // Outflow from the source fund & account, inflow into the destination fund & account.
       const [savedOutflow, savedInflow] = await saveLinkedPair(
         manager,
@@ -156,6 +160,69 @@ export class FundsTransactionsService {
       );
 
       return { outflowTransaction: savedOutflow, inflowTransaction: savedInflow };
+    };
+    return outerManager ? run(outerManager) : this.dataSource.transaction(run);
+  }
+
+  /**
+   * Moves cash of one account between a fund and the money no fund holds. 'in' sets unassigned
+   * cash aside in the fund, 'out' releases it. Net zero on the account: a linked pair, so a
+   * reversal undoes both legs.
+   */
+  async moveUnassigned(
+    profileId: string,
+    fundId: string,
+    dto: MoveFundCashDto,
+    direction: 'in' | 'out',
+    outerManager?: EntityManager,
+  ): Promise<{ outflowTransaction: TransactionEntity; inflowTransaction: TransactionEntity }> {
+    const run = async (manager: EntityManager) => {
+      const fund = await manager.findOne(FundEntity, {
+        where: { id: fundId, profileId, archivedAt: IsNull() },
+      });
+      if (!fund) {
+        throw new NotFoundAppException(ErrorCode.FUND_NOT_FOUND);
+      }
+      const account = await this.balanceGuard.lockActiveAccount(manager, profileId, dto.accountId);
+      this.currencyService.assertValidAmount(dto.amount, account.currency);
+      const amount = this.currencyService.round(dto.amount, account.currency);
+
+      const available =
+        direction === 'in'
+          ? await this.ledgerService.getUnassignedBalance(profileId, account.id, manager)
+          : await this.ledgerService.getFundBalanceInAccount(
+              profileId,
+              fund.id,
+              account.id,
+              manager,
+            );
+      if (available < amount) {
+        throw new BadRequestAppException(
+          direction === 'in'
+            ? ErrorCode.FUND_INSUFFICIENT_UNASSIGNED_CASH
+            : ErrorCode.FUND_INSUFFICIENT_BALANCE_IN_ACCOUNT,
+          { fund: fund.name, account: account.name, available, currency: account.currency },
+        );
+      }
+
+      const leg = {
+        profileId,
+        accountId: account.id,
+        amount,
+        currency: account.currency,
+        date: dto.date ? new Date(dto.date) : new Date(),
+        description:
+          dto.description ||
+          (direction === 'in'
+            ? `Money set aside in fund '${fund.name}'`
+            : `Money released from fund '${fund.name}'`),
+      };
+      const [outflowTransaction, inflowTransaction] = await saveLinkedPair(
+        manager,
+        { ...leg, fundId: direction === 'in' ? null : fund.id, type: TransactionType.TRANSFER },
+        { ...leg, fundId: direction === 'in' ? fund.id : null, type: TransactionType.CONTRIBUTION },
+      );
+      return { outflowTransaction, inflowTransaction };
     };
     return outerManager ? run(outerManager) : this.dataSource.transaction(run);
   }
@@ -212,6 +279,7 @@ export class FundsTransactionsService {
       date: dto.date ? new Date(dto.date) : new Date(),
       description: dto.description || `Deposit to fund '${fund.name}'`,
       people: person ? [person] : undefined,
+      tags: await this.refs.tags(profileId, dto.tagSlugs ?? []),
       syncStatus: DEFAULT_SYNC_STATUS,
     });
 
@@ -284,6 +352,7 @@ export class FundsTransactionsService {
         date: dto.date ? new Date(dto.date) : new Date(),
         description: dto.description || `Expense from fund '${fund.name}'`,
         people: person ? [person] : undefined,
+        tags: await this.refs.tags(profileId, dto.tagSlugs ?? []),
         syncStatus: DEFAULT_SYNC_STATUS,
       });
 

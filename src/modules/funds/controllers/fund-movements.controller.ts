@@ -4,7 +4,7 @@ import { SuccessCode } from '../../../common/constants/success-codes';
 import { ActiveProfile } from '../../../common/decorators/active-profile.decorator';
 import { ProfileScoped } from '../../../common/decorators/profile-scoped.decorator';
 import { OperationResult, operationResult } from '../../../common/interfaces/operation-result';
-import { DepositFundDto, TransferFundBalanceDto, WithdrawFundDto } from '../dto';
+import { DepositFundDto, MoveFundCashDto, TransferFundBalanceDto, WithdrawFundDto } from '../dto';
 import { FundTransferDto } from '../dto/fund-transfer.dto';
 import { FundReallocationService } from '../services/fund-reallocation.service';
 import { FundsTransactionsService } from '../services/funds-transactions.service';
@@ -42,6 +42,32 @@ export class FundMovementsController {
     return operationResult(
       await this.fundReallocationService.transfer(profileId, sourceFundId, dto),
       SuccessCode.FUND_TRANSFER_COMPLETED,
+    );
+  }
+
+  @ApiOperation({ summary: 'Set aside cash no fund holds, from one account, in this fund' })
+  @Post(':id/allocate')
+  async allocate(
+    @ActiveProfile() profileId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: MoveFundCashDto,
+  ) {
+    return operationResult(
+      await this.fundsTransactionsService.moveUnassigned(profileId, id, dto, 'in'),
+      SuccessCode.FUND_ALLOCATED,
+    );
+  }
+
+  @ApiOperation({ summary: 'Release fund money in one account back to unallocated cash' })
+  @Post(':id/release')
+  async release(
+    @ActiveProfile() profileId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: MoveFundCashDto,
+  ) {
+    return operationResult(
+      await this.fundsTransactionsService.moveUnassigned(profileId, id, dto, 'out'),
+      SuccessCode.FUND_RELEASED,
     );
   }
 

@@ -1,5 +1,13 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, Min } from 'class-validator';
+import {
+  IsDateString,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Min,
+} from 'class-validator';
 
 export class FundTransferDto {
   @ApiProperty({
@@ -22,4 +30,9 @@ export class FundTransferDto {
   @IsString()
   @IsOptional()
   notes?: string;
+
+  @ApiPropertyOptional({ example: '2026-09-03T10:00:00Z', description: 'Transfer date' })
+  @IsOptional()
+  @IsDateString({ strict: true })
+  date?: string;
 }
