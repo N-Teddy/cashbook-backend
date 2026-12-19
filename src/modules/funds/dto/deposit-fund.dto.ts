@@ -42,6 +42,11 @@ export class DepositFundDto {
   @IsUUID()
   placeId?: string;
 
+  @ApiPropertyOptional({ description: 'Collection the money belongs to (UUID); must be open' })
+  @IsOptional()
+  @IsUUID()
+  collectionId?: string;
+
   @ApiPropertyOptional({ example: '2026-09-03T10:00:00Z', description: 'Deposit date' })
   @IsOptional()
   @IsDateString({ strict: true })
