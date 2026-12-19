@@ -89,9 +89,16 @@ export class CollectionsService {
    */
   async findActiveFocus(profileId: string): Promise<CollectionEntity | null> {
     await this.expireFocus(profileId);
-    return this.collectionRepository.findOne({
+    const focus = await this.collectionRepository.findOne({
       where: { profileId, isFocus: true, archivedAt: IsNull() },
     });
+    if (focus) {
+      // Home's focus card shows the spending (design coHome).
+      const used = (await this.ledgerService.getUsage(profileId, 'collection_id')).get(focus.id);
+      focus.transactionCount = used?.count ?? 0;
+      focus.spent = used?.spent ?? 0;
+    }
+    return focus;
   }
 
   /**
