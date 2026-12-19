@@ -175,6 +175,8 @@ export class SharedFundsService {
       creatorProfileId,
       name: dto.name,
       description: dto.description ?? null,
+      icon: dto.icon ?? null,
+      color: dto.color ?? null,
       targetAmount: dto.targetAmount ?? null,
       isRefundable: dto.isRefundable ?? true,
       allowWithdrawals: dto.allowWithdrawals ?? true,
@@ -224,6 +226,8 @@ export class SharedFundsService {
     if (dto.name !== undefined) sharedFund.name = dto.name;
     if (dto.description !== undefined) sharedFund.description = dto.description;
     if (dto.targetAmount !== undefined) sharedFund.targetAmount = dto.targetAmount;
+    if (dto.icon !== undefined) sharedFund.icon = dto.icon;
+    if (dto.color !== undefined) sharedFund.color = dto.color;
     if (dto.status !== undefined) sharedFund.status = dto.status;
 
     await this.sharedFundRepository.save(sharedFund);

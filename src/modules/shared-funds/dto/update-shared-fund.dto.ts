@@ -39,4 +39,16 @@ export class UpdateSharedFundDto {
   @IsEnum(SharedFundStatus)
   @IsOptional()
   status?: SharedFundStatus;
+
+  @ApiPropertyOptional({ example: 'plane', description: 'Icon identifier' })
+  @IsString()
+  @IsOptional()
+  @MaxLength(100)
+  icon?: string;
+
+  @ApiPropertyOptional({ example: 'sky', description: 'Colour name or hex string' })
+  @IsString()
+  @IsOptional()
+  @MaxLength(30)
+  color?: string;
 }

@@ -5,7 +5,12 @@ import { ActiveProfile } from '../../../common/decorators/active-profile.decorat
 import { ProfileScoped } from '../../../common/decorators/profile-scoped.decorator';
 import { OperationResult, operationResult } from '../../../common/interfaces/operation-result';
 import { SharedFundContributionEntity } from '../../../database/entities/shared-fund-contribution.entity';
-import { CreateContributionDto, RecordWithdrawalDto, RefundContributionDto } from '../dto';
+import {
+  CreateContributionDto,
+  RecordWithdrawalDto,
+  RefundContributionDto,
+  RefundContributorDto,
+} from '../dto';
 import { SharedFundsTransactionsService } from '../services/shared-funds-transactions.service';
 
 @ApiTags('Shared Fund Transactions')
@@ -58,6 +63,22 @@ export class SharedFundsTransactionsController {
   ): Promise<OperationResult<SharedFundContributionEntity>> {
     return operationResult(
       await this.sharedFundsTransactionsService.refundContribution(profileId, id, cid, dto),
+      SuccessCode.SHARED_FUND_CONTRIBUTION_REFUNDED,
+    );
+  }
+
+  @Post(':id/refunds')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: "Refund part or all of one contributor's money" })
+  @ApiParam({ name: 'id', description: 'Shared Fund UUID', type: 'string' })
+  @ApiResponse({ status: 200, description: 'Refund recorded' })
+  async refundContributor(
+    @ActiveProfile() profileId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: RefundContributorDto,
+  ): Promise<OperationResult<SharedFundContributionEntity>> {
+    return operationResult(
+      await this.sharedFundsTransactionsService.refundContributor(profileId, id, dto),
       SuccessCode.SHARED_FUND_CONTRIBUTION_REFUNDED,
     );
   }

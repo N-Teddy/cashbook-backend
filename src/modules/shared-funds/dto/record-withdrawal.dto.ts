@@ -1,6 +1,14 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import {
+  IsBoolean,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+} from 'class-validator';
 import { IsSupportedCurrency, IsValidCurrencyAmount } from '../../reference/decorators';
 
 export class RecordWithdrawalDto {
@@ -24,9 +32,31 @@ export class RecordWithdrawalDto {
   @IsOptional()
   accountId?: string;
 
-  @ApiPropertyOptional({ example: 'Hotel deposit payment', description: 'Withdrawal note/purpose' })
+  @ApiPropertyOptional({ example: 'Weekend accommodation', description: 'Withdrawal note' })
   @IsString()
   @IsOptional()
   @MaxLength(500)
   note?: string;
+
+  @ApiPropertyOptional({ example: 'Hotel deposit', description: 'What the money was used for' })
+  @IsString()
+  @IsOptional()
+  @MaxLength(200)
+  purpose?: string;
+
+  @ApiPropertyOptional({ description: 'Money handed to a beneficiary rather than spent' })
+  @IsBoolean()
+  @IsOptional()
+  handoff?: boolean;
+
+  @ApiPropertyOptional({ description: 'Who received the money: contact person ID' })
+  @IsUUID()
+  @IsOptional()
+  personId?: string;
+
+  @ApiPropertyOptional({ example: 'Thomas M.', description: 'Who received the money: a name only' })
+  @IsString()
+  @IsOptional()
+  @MaxLength(100)
+  tempContributorName?: string;
 }

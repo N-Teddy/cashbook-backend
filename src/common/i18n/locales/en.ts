@@ -239,6 +239,8 @@ export const en: Locale = {
     [ErrorCode.SHARED_FUND_CONTRIBUTION_NOT_FOUND]: 'Contribution not found in this shared fund.',
     [ErrorCode.SHARED_FUND_REFUND_NOT_CONTRIBUTION]: 'Only contributions can be refunded.',
     [ErrorCode.SHARED_FUND_ALREADY_REFUNDED]: 'This contribution has already been refunded.',
+    [ErrorCode.SHARED_FUND_REFUND_ABOVE_CONTRIBUTED]:
+      'The refundable balance is {{refundable}} {{currency}}.',
     [ErrorCode.SHARED_FUND_INSUFFICIENT_BALANCE_FOR_REFUND]:
       'Not enough money in the shared fund for this refund. Available: {{available}}, refund: {{refund}}.',
     [ErrorCode.SHARED_FUND_TEMP_CONTRIBUTOR_NOT_FOUND]:

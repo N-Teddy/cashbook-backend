@@ -38,6 +38,12 @@ export class SharedFundEntity extends BaseEntity {
   @Column({ type: 'text', nullable: true })
   description?: string | null;
 
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  icon?: string | null;
+
+  @Column({ type: 'varchar', length: 30, nullable: true })
+  color?: string | null;
+
   @Column({ name: 'target_amount', type: 'decimal', precision: 15, scale: 3, nullable: true })
   targetAmount?: number | null;
 

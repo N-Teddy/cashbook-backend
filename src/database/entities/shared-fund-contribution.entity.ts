@@ -68,6 +68,14 @@ export class SharedFundContributionEntity extends BaseEntity {
   @Column({ type: 'text', nullable: true })
   note?: string | null;
 
+  /** Withdrawals: what the money was used for. */
+  @Column({ type: 'varchar', length: 200, nullable: true })
+  purpose?: string | null;
+
+  /** Withdrawals: handed to a beneficiary (person fields) rather than spent. */
+  @Column({ type: 'boolean', default: false })
+  handoff: boolean;
+
   @Column({ name: 'sync_status', type: 'varchar', length: 30, default: 'synced' })
   syncStatus: string;
 }

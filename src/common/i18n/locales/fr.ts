@@ -259,6 +259,8 @@ export const fr: Locale = {
     [ErrorCode.SHARED_FUND_REFUND_NOT_CONTRIBUTION]:
       'Seules les contributions peuvent être remboursées.',
     [ErrorCode.SHARED_FUND_ALREADY_REFUNDED]: 'Cette contribution a déjà été remboursée.',
+    [ErrorCode.SHARED_FUND_REFUND_ABOVE_CONTRIBUTED]:
+      'Le solde remboursable est de {{refundable}} {{currency}}.',
     [ErrorCode.SHARED_FUND_INSUFFICIENT_BALANCE_FOR_REFUND]:
       'Solde insuffisant dans le fonds partagé pour ce remboursement. Disponible : {{available}}, remboursement : {{refund}}.',
     [ErrorCode.SHARED_FUND_TEMP_CONTRIBUTOR_NOT_FOUND]:
