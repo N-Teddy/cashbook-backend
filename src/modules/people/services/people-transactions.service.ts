@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, Repository } from 'typeorm';
+import { EntityManager, IsNull, Repository } from 'typeorm';
 import { ErrorCode } from '../../../common/constants/error-codes';
 import { GiftDirection, RepaymentDirection, TransactionType } from '../../../common/enums';
 import {
@@ -9,6 +9,7 @@ import {
 } from '../../../common/exceptions/app.exception';
 import {
   AccountEntity,
+  FundEntity,
   PersonEntity,
   ProfileEntity,
   TransactionEntity,
@@ -58,6 +59,41 @@ export class PeopleTransactionsService {
   }
 
   /**
+   * Checks the optional fund of a people entry. Outgoing money must not exceed what the fund
+   * holds in the account; incoming money is simply allocated to it.
+   */
+  private async fundFor(
+    manager: EntityManager,
+    profileId: string,
+    fundId: string | undefined,
+    account: AccountEntity,
+    outflow: number,
+  ): Promise<string | undefined> {
+    if (!fundId) return undefined;
+    const fund = await manager.findOne(FundEntity, {
+      where: { id: fundId, profileId, archivedAt: IsNull() },
+    });
+    if (!fund) throw new NotFoundAppException(ErrorCode.FUND_NOT_FOUND);
+    if (outflow > 0) {
+      const available = await this.ledgerService.getFundBalanceInAccount(
+        profileId,
+        fund.id,
+        account.id,
+        manager,
+      );
+      if (available < outflow) {
+        throw new BadRequestAppException(ErrorCode.FUND_INSUFFICIENT_BALANCE_IN_ACCOUNT, {
+          fund: fund.name,
+          account: account.name,
+          available,
+          currency: account.currency,
+        });
+      }
+    }
+    return fund.id;
+  }
+
+  /**
    * Record money lent to a contact (Cash Outflow, Net Debt Increases)
    */
   async lend(profileId: string, personId: string, dto: LendMoneyDto): Promise<TransactionEntity> {
@@ -68,6 +104,7 @@ export class PeopleTransactionsService {
       this.currencyService.assertValidAmount(dto.amount, account.currency);
       dto.amount = this.currencyService.round(dto.amount, account.currency);
       await this.balanceGuard.assertSpendable(manager, profileId, account, dto.amount);
+      const fundId = await this.fundFor(manager, profileId, dto.fundId, account, dto.amount);
 
       const transaction = manager.create(TransactionEntity, {
         profileId,
@@ -77,6 +114,7 @@ export class PeopleTransactionsService {
         date: dto.date ? new Date(dto.date) : new Date(),
         description: dto.notes || `Lent money to ${person.name}`,
         accountId: dto.accountId,
+        fundId,
         people: [person],
       });
 
@@ -99,6 +137,7 @@ export class PeopleTransactionsService {
       const account = await this.balanceGuard.lockActiveAccount(manager, profileId, dto.accountId);
       this.currencyService.assertValidAmount(dto.amount, account.currency);
       dto.amount = this.currencyService.round(dto.amount, account.currency);
+      const fundId = await this.fundFor(manager, profileId, dto.fundId, account, 0);
 
       const transaction = manager.create(TransactionEntity, {
         profileId,
@@ -108,6 +147,7 @@ export class PeopleTransactionsService {
         date: dto.date ? new Date(dto.date) : new Date(),
         description: dto.notes || `Borrowed money from ${person.name}`,
         accountId: dto.accountId,
+        fundId,
         people: [person],
       });
 
@@ -165,6 +205,13 @@ export class PeopleTransactionsService {
         description = description || `Repayment paid to ${person.name}`;
       }
       if (received) amount = Math.abs(amount);
+      const fundId = await this.fundFor(
+        manager,
+        profileId,
+        dto.fundId,
+        account,
+        received ? 0 : dto.amount,
+      );
 
       const date = dto.date ? new Date(dto.date) : new Date();
       let saved: TransactionEntity | null = null;
@@ -178,6 +225,7 @@ export class PeopleTransactionsService {
             date,
             description,
             accountId: dto.accountId,
+            fundId,
             people: [person],
           }),
         );
@@ -195,6 +243,7 @@ export class PeopleTransactionsService {
               ? `Overpayment from ${person.name} kept as a gift`
               : `Overpayment to ${person.name} given as a gift`,
             accountId: dto.accountId,
+            fundId,
             people: [person],
           }),
         );
@@ -228,6 +277,13 @@ export class PeopleTransactionsService {
         amount = -Math.abs(dto.amount);
         description = description || `Gift received from ${person.name}`;
       }
+      const fundId = await this.fundFor(
+        manager,
+        profileId,
+        dto.fundId,
+        account,
+        dto.direction === GiftDirection.GIVEN ? dto.amount : 0,
+      );
 
       const transaction = manager.create(TransactionEntity, {
         profileId,
@@ -237,6 +293,7 @@ export class PeopleTransactionsService {
         date: dto.date ? new Date(dto.date) : new Date(),
         description,
         accountId: dto.accountId,
+        fundId,
         people: [person],
       });
 

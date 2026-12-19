@@ -38,4 +38,12 @@ export class LendMoneyDto {
   @IsString()
   @IsOptional()
   notes?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Fund the money comes from (outgoing) or is allocated to (incoming). Omit for unallocated cash.',
+  })
+  @IsUUID()
+  @IsOptional()
+  fundId?: string;
 }

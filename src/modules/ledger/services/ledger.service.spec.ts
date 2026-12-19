@@ -201,6 +201,17 @@ suite('LedgerService (Postgres)', () => {
     expect(await ledger.getUnassignedBalance(profileId, accountB)).toBe(0);
   });
 
+  it('loans, repayments and gifts with a fund move that fund', async () => {
+    await tx({ type: TransactionType.CONTRIBUTION, amount: 1000, fundId });
+    await tx({ type: TransactionType.DEBT, amount: 300, fundId }); // lent from the fund
+    await tx({ type: TransactionType.ADJUSTMENT, amount: 100, fundId }); // repaid into it
+    await tx({ type: TransactionType.DEBT, amount: -250, fundId }); // borrowed into it
+    await tx({ type: TransactionType.GIFT, amount: 50, fundId }); // gift given from it
+    expect(await ledger.getFundBalanceInAccount(profileId, fundId, accountA)).toBe(1000);
+    expect(await ledger.getAccountBalance(profileId, accountA)).toBe(1000);
+    expect(await ledger.getUnassignedBalance(profileId, accountA)).toBe(0);
+  });
+
   describe('debts', () => {
     const withBob = async (data: Partial<TransactionEntity>) => {
       const saved = await tx(data);

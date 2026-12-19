@@ -66,11 +66,12 @@ const ACCOUNT_NET_SQL = `CASE
   ELSE 0
 END`;
 
-/** Signed effect of a transaction on its fund. */
+/** Signed effect of a transaction on its fund. Debts and gifts: positive = money out, negative = in. */
 const FUND_NET_SQL = `CASE
   WHEN t.type IN (:...fundInflows) THEN t.amount
   WHEN t.type = :adjType THEN t.amount
   WHEN t.type IN (:...fundOutflows) AND t.amount > 0 THEN -t.amount
+  WHEN t.type IN (:...negInflows) THEN -t.amount
   ELSE 0
 END`;
 
