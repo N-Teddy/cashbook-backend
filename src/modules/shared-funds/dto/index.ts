@@ -5,5 +5,6 @@ export * from './query-shared-funds.dto';
 export * from './record-withdrawal.dto';
 export * from './refund-contribution.dto';
 export * from './refund-contributor.dto';
+export * from './shared-entry-labels.dto';
 export * from './update-contributor-name.dto';
 export * from './update-shared-fund.dto';

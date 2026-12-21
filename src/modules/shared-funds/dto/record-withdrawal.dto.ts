@@ -10,8 +10,9 @@ import {
   MaxLength,
 } from 'class-validator';
 import { IsSupportedCurrency, IsValidCurrencyAmount } from '../../reference/decorators';
+import { SharedEntryLabelsDto } from './shared-entry-labels.dto';
 
-export class RecordWithdrawalDto {
+export class RecordWithdrawalDto extends SharedEntryLabelsDto {
   @ApiProperty({ example: 50000, description: 'Withdrawal amount' })
   @IsNumber()
   @IsValidCurrencyAmount({ currencyField: 'currency' })

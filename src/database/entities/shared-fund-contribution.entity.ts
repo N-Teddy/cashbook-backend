@@ -1,10 +1,23 @@
-import { Column, Entity, Index, JoinColumn, ManyToOne, type Relation } from 'typeorm';
+import {
+  Column,
+  Entity,
+  Index,
+  JoinColumn,
+  JoinTable,
+  ManyToMany,
+  ManyToOne,
+  type Relation,
+} from 'typeorm';
 import { SharedFundEntryType } from '../../common/enums/shared-fund-entry-type.enum';
 import { AccountEntity } from './account.entity';
 import { BaseEntity } from './base.entity';
+import { CategoryEntity } from './category.entity';
+import { CollectionEntity } from './collection.entity';
 import { PersonEntity } from './person.entity';
+import { PlaceEntity } from './place.entity';
 import { ProfileEntity } from './profile.entity';
 import { SharedFundEntity } from './shared-fund.entity';
+import { TagEntity } from './tag.entity';
 
 @Entity('shared_fund_contributions')
 export class SharedFundContributionEntity extends BaseEntity {
@@ -75,6 +88,35 @@ export class SharedFundContributionEntity extends BaseEntity {
   /** Withdrawals: handed to a beneficiary (person fields) rather than spent. */
   @Column({ type: 'boolean', default: false })
   handoff: boolean;
+
+  @Column({ name: 'category_slug', type: 'varchar', length: 150, nullable: true })
+  categorySlug?: string | null;
+
+  @ManyToOne(() => CategoryEntity, { onDelete: 'SET NULL', nullable: true })
+  @JoinColumn({ name: 'category_slug' })
+  category?: CategoryEntity | null;
+
+  @Column({ name: 'place_id', type: 'uuid', nullable: true })
+  placeId?: string | null;
+
+  @ManyToOne(() => PlaceEntity, { onDelete: 'SET NULL', nullable: true })
+  @JoinColumn({ name: 'place_id' })
+  place?: PlaceEntity | null;
+
+  @Column({ name: 'collection_id', type: 'uuid', nullable: true })
+  collectionId?: string | null;
+
+  @ManyToOne(() => CollectionEntity, { onDelete: 'SET NULL', nullable: true })
+  @JoinColumn({ name: 'collection_id' })
+  collection?: CollectionEntity | null;
+
+  @ManyToMany(() => TagEntity)
+  @JoinTable({
+    name: 'shared_fund_contribution_tags',
+    joinColumn: { name: 'contribution_id', referencedColumnName: 'id' },
+    inverseJoinColumn: { name: 'tag_slug', referencedColumnName: 'slug' },
+  })
+  tags?: TagEntity[];
 
   @Column({ name: 'sync_status', type: 'varchar', length: 30, default: 'synced' })
   syncStatus: string;

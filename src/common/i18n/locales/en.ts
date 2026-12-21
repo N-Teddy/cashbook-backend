@@ -380,6 +380,7 @@ export const en: Locale = {
     [SuccessCode.SHARED_FUND_CONTRIBUTION_ADDED]: 'Contribution added.',
     [SuccessCode.SHARED_FUND_WITHDRAWAL_RECORDED]: 'Withdrawal recorded.',
     [SuccessCode.SHARED_FUND_CONTRIBUTION_REFUNDED]: 'Contribution refunded.',
+    [SuccessCode.SHARED_FUND_ENTRY_UPDATED]: 'Entry updated.',
     [SuccessCode.SHARED_FUND_CONTRIBUTOR_RENAMED]: 'Contributor name updated.',
     [SuccessCode.SHARED_FUND_CONTRIBUTOR_PROMOTED]: 'Contributor linked to the contact or profile.',
     [SuccessCode.CATEGORY_CREATED]: 'Category created.',

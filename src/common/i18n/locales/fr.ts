@@ -408,6 +408,7 @@ export const fr: Locale = {
     [SuccessCode.SHARED_FUND_CONTRIBUTION_ADDED]: 'Contribution ajoutée.',
     [SuccessCode.SHARED_FUND_WITHDRAWAL_RECORDED]: 'Retrait enregistré.',
     [SuccessCode.SHARED_FUND_CONTRIBUTION_REFUNDED]: 'Contribution remboursée.',
+    [SuccessCode.SHARED_FUND_ENTRY_UPDATED]: 'Opération mise à jour.',
     [SuccessCode.SHARED_FUND_CONTRIBUTOR_RENAMED]: 'Nom du contributeur mis à jour.',
     [SuccessCode.SHARED_FUND_CONTRIBUTOR_PROMOTED]: 'Contributeur associé au contact ou au profil.',
     [SuccessCode.CATEGORY_CREATED]: 'Catégorie créée.',

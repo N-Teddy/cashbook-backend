@@ -5,6 +5,7 @@ import { PersonEntity } from '../../database/entities/person.entity';
 import { ProfileEntity } from '../../database/entities/profile.entity';
 import { SharedFundEntity } from '../../database/entities/shared-fund.entity';
 import { SharedFundContributionEntity } from '../../database/entities/shared-fund-contribution.entity';
+import { TransactionsModule } from '../transactions/transactions.module';
 import { SharedFundContributorsController } from './controllers/shared-fund-contributors.controller';
 import { SharedFundsController } from './controllers/shared-funds.controller';
 import { SharedFundsTransactionsController } from './controllers/shared-funds-transactions.controller';
@@ -21,6 +22,7 @@ import { SharedFundsTransactionsService } from './services/shared-funds-transact
       PersonEntity,
       AccountEntity,
     ]),
+    TransactionsModule,
   ],
   controllers: [
     SharedFundsController,

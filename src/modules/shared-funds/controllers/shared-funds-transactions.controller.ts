@@ -1,4 +1,13 @@
-import { Body, Controller, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+} from '@nestjs/common';
 import { ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { SuccessCode } from '../../../common/constants/success-codes';
 import { ActiveProfile } from '../../../common/decorators/active-profile.decorator';
@@ -10,6 +19,7 @@ import {
   RecordWithdrawalDto,
   RefundContributionDto,
   RefundContributorDto,
+  SharedEntryLabelsDto,
 } from '../dto';
 import { SharedFundsTransactionsService } from '../services/shared-funds-transactions.service';
 
@@ -64,6 +74,23 @@ export class SharedFundsTransactionsController {
     return operationResult(
       await this.sharedFundsTransactionsService.refundContribution(profileId, id, cid, dto),
       SuccessCode.SHARED_FUND_CONTRIBUTION_REFUNDED,
+    );
+  }
+
+  @Patch(':id/contributions/:cid')
+  @ApiOperation({ summary: 'Change the category, tags, place or collection of an entry' })
+  @ApiParam({ name: 'id', description: 'Shared Fund UUID', type: 'string' })
+  @ApiParam({ name: 'cid', description: 'Entry UUID', type: 'string' })
+  @ApiResponse({ status: 200, description: 'Entry updated' })
+  async updateLabels(
+    @ActiveProfile() profileId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('cid', ParseUUIDPipe) cid: string,
+    @Body() dto: SharedEntryLabelsDto,
+  ): Promise<OperationResult<SharedFundContributionEntity>> {
+    return operationResult(
+      await this.sharedFundsTransactionsService.updateLabels(profileId, id, cid, dto),
+      SuccessCode.SHARED_FUND_ENTRY_UPDATED,
     );
   }
 

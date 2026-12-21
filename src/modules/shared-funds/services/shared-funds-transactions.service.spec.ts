@@ -3,13 +3,19 @@ import { SharedFundEntryType } from '../../../common/enums/shared-fund-entry-typ
 import * as entities from '../../../database/entities';
 import {
   AccountEntity,
+  CategoryEntity,
+  CollectionEntity,
+  FundEntity,
   PersonEntity,
+  PlaceEntity,
   ProfileEntity,
   SharedFundContributionEntity,
   SharedFundEntity,
+  TagEntity,
   UserEntity,
 } from '../../../database/entities';
 import { CurrencyService } from '../../reference/services/currency.service';
+import { TransactionRefsService } from '../../transactions/services/transaction-refs.service';
 import { SharedFundsService } from './shared-funds.service';
 import { SharedFundsTransactionsService } from './shared-funds-transactions.service';
 
@@ -54,6 +60,14 @@ suite('SharedFundsTransactionsService (Postgres)', () => {
       ds.getRepository(PersonEntity),
       funds,
       new CurrencyService(),
+      new TransactionRefsService(
+        ds.getRepository(FundEntity),
+        ds.getRepository(CollectionEntity),
+        ds.getRepository(PlaceEntity),
+        ds.getRepository(PersonEntity),
+        ds.getRepository(CategoryEntity),
+        ds.getRepository(TagEntity),
+      ),
     );
     const user = await ds
       .getRepository(UserEntity)
@@ -117,5 +131,26 @@ suite('SharedFundsTransactionsService (Postgres)', () => {
     expect(fund.currentBalance).toBe(300);
     // The recipient is not a contributor.
     expect(fund.contributorCount).toBe(1);
+  });
+
+  it('labels an entry, changes one label and keeps the others', async () => {
+    await ds.getRepository(TagEntity).save({ slug: 'family', name: 'Family', profileId });
+    const place = await ds.getRepository(PlaceEntity).save({ profileId, name: 'Kribi' });
+    const { id } = await service.addContribution(profileId, fundId, {
+      amount: 500,
+      currency: 'XAF',
+      personId,
+      tagSlugs: ['family'],
+      placeId: place.id,
+    });
+    await expect(
+      service.updateLabels(profileId, fundId, id, { categorySlug: 'nothing-like-it' }),
+    ).rejects.toMatchObject({ response: { errorCode: 'ERR_TRANSACTION_CATEGORY_NOT_FOUND' } });
+
+    await service.updateLabels(profileId, fundId, id, { placeId: null });
+    const [entry] = (await funds.findOne(profileId, fundId)).contributions;
+    expect(entry.place).toBeNull();
+    expect(entry.tags?.map((t) => t.slug)).toEqual(['family']);
+    expect(Number(entry.amount)).toBe(500);
   });
 });

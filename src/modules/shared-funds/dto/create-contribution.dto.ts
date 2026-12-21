@@ -2,8 +2,9 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { IsSupportedCurrency, IsValidCurrencyAmount } from '../../reference/decorators';
+import { SharedEntryLabelsDto } from './shared-entry-labels.dto';
 
-export class CreateContributionDto {
+export class CreateContributionDto extends SharedEntryLabelsDto {
   @ApiProperty({ example: 25000, description: 'Contribution amount' })
   @IsNumber()
   @IsValidCurrencyAmount({ currencyField: 'currency' })

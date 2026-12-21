@@ -1,8 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsNumber, IsOptional, IsString, IsUUID, MaxLength, Min } from 'class-validator';
+import { SharedEntryLabelsDto } from './shared-entry-labels.dto';
 
 /** Refund part or all of what one contributor has put in and not yet been refunded. */
-export class RefundContributorDto {
+export class RefundContributorDto extends SharedEntryLabelsDto {
   @ApiProperty({ example: 25000, description: 'Amount to refund (strictly > 0)' })
   @IsNumber()
   @Min(0.01)

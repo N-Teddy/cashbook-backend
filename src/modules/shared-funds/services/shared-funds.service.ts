@@ -97,6 +97,10 @@ export class SharedFundsService {
       .leftJoinAndSelect('contribution.person', 'person')
       .leftJoinAndSelect('contribution.contributorProfile', 'contributorProfile')
       .leftJoinAndSelect('contribution.account', 'account')
+      .leftJoinAndSelect('contribution.category', 'category')
+      .leftJoinAndSelect('contribution.place', 'place')
+      .leftJoinAndSelect('contribution.collection', 'collection')
+      .leftJoinAndSelect('contribution.tags', 'tag')
       .leftJoinAndSelect('sf.defaultAccount', 'defaultAccount')
       .where('sf.creator_profile_id = :creatorProfileId', { creatorProfileId });
 
@@ -130,6 +134,10 @@ export class SharedFundsService {
           person: true,
           contributorProfile: true,
           account: true,
+          category: true,
+          place: true,
+          collection: true,
+          tags: true,
         },
         fund: true,
         defaultAccount: true,

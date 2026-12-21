@@ -16,11 +16,13 @@ import { ProfileEntity } from '../../../database/entities/profile.entity';
 import { SharedFundEntity } from '../../../database/entities/shared-fund.entity';
 import { SharedFundContributionEntity } from '../../../database/entities/shared-fund-contribution.entity';
 import { CurrencyService } from '../../reference/services/currency.service';
+import { TransactionRefsService } from '../../transactions/services/transaction-refs.service';
 import {
   CreateContributionDto,
   RecordWithdrawalDto,
   RefundContributionDto,
   RefundContributorDto,
+  SharedEntryLabelsDto,
 } from '../dto';
 import { SharedFundsService } from './shared-funds.service';
 
@@ -35,6 +37,7 @@ export class SharedFundsTransactionsService {
     private readonly personRepository: Repository<PersonEntity>,
     private readonly sharedFundsService: SharedFundsService,
     private readonly currencyService: CurrencyService,
+    private readonly refs: TransactionRefsService,
   ) {}
 
   /**
@@ -85,6 +88,7 @@ export class SharedFundsTransactionsService {
       amount: validContributionAmount,
       currency: dto.currency,
       note: dto.note ?? null,
+      ...(await this.labelsOf(creatorProfileId, dto)),
       syncStatus: DEFAULT_SYNC_STATUS,
     });
 
@@ -144,6 +148,7 @@ export class SharedFundsTransactionsService {
         note: dto.note?.trim() || null,
         purpose: dto.purpose?.trim() || null,
         handoff: dto.handoff ?? false,
+        ...(await this.labelsOf(creatorProfileId, dto)),
         syncStatus: DEFAULT_SYNC_STATUS,
       });
 
@@ -153,6 +158,47 @@ export class SharedFundsTransactionsService {
         sharedFundId: sharedFund.id,
         amount: validWithdrawalAmount,
       };
+    });
+  }
+
+  /** The labels named in `dto`, checked like a transaction's; what it leaves out is left out here. */
+  private async labelsOf(profileId: string, dto: SharedEntryLabelsDto) {
+    if (dto.categorySlug) await this.refs.category(profileId, dto.categorySlug);
+    if (dto.placeId) await this.refs.place(profileId, dto.placeId);
+    if (dto.collectionId) await this.refs.openCollection(profileId, dto.collectionId);
+    return {
+      ...(dto.categorySlug !== undefined ? { categorySlug: dto.categorySlug || null } : {}),
+      ...(dto.placeId !== undefined ? { placeId: dto.placeId } : {}),
+      ...(dto.collectionId !== undefined ? { collectionId: dto.collectionId } : {}),
+      ...(dto.tagSlugs !== undefined
+        ? { tags: await this.refs.tags(profileId, dto.tagSlugs ?? []) }
+        : {}),
+    };
+  }
+
+  /** Changes the labels of a recorded entry; money, people and accounts never change. */
+  async updateLabels(
+    creatorProfileId: string,
+    sharedFundId: string,
+    entryId: string,
+    dto: SharedEntryLabelsDto,
+  ): Promise<SharedFundContributionEntity> {
+    const sharedFund = await this.sharedFundsService.findOne(creatorProfileId, sharedFundId);
+    const known = sharedFund.contributions.find((e) => e.id === entryId);
+    if (!known) throw new NotFoundAppException(ErrorCode.SHARED_FUND_CONTRIBUTION_NOT_FOUND);
+    // A value the entry already has is kept as it is, even when it has been archived since.
+    const labels = await this.labelsOf(creatorProfileId, {
+      ...(dto.categorySlug !== known.categorySlug ? { categorySlug: dto.categorySlug } : {}),
+      ...(dto.placeId !== known.placeId ? { placeId: dto.placeId } : {}),
+      ...(dto.collectionId !== known.collectionId ? { collectionId: dto.collectionId } : {}),
+      tagSlugs: dto.tagSlugs,
+    });
+    // Without its relations loaded, the columns decide.
+    const entry = await this.contributionRepository.findOneOrFail({ where: { id: entryId } });
+    await this.contributionRepository.save(Object.assign(entry, labels));
+    return this.contributionRepository.findOneOrFail({
+      where: { id: entryId },
+      relations: { category: true, place: true, collection: true, tags: true },
     });
   }
 
@@ -389,6 +435,7 @@ export class SharedFundsTransactionsService {
           amount,
           currency,
           note: dto.note?.trim() || null,
+          ...(await this.labelsOf(creatorProfileId, dto)),
           syncStatus: DEFAULT_SYNC_STATUS,
         }),
       );
