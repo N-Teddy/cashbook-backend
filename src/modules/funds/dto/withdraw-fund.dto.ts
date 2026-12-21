@@ -1,5 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
+  ArrayMinSize,
   IsArray,
   IsDateString,
   IsNotEmpty,
@@ -8,7 +10,9 @@ import {
   IsString,
   IsUUID,
   Min,
+  ValidateNested,
 } from 'class-validator';
+import { CreateTransactionSplitSourceDto } from '../../transactions/dto';
 
 export class WithdrawFundDto {
   @ApiProperty({ description: 'Physical account ID cash is drawn from' })
@@ -20,6 +24,18 @@ export class WithdrawFundDto {
   @IsNumber()
   @Min(0.01)
   amount: number;
+
+  @ApiPropertyOptional({
+    type: [CreateTransactionSplitSourceDto],
+    description:
+      'Accounts sharing the payment, adding up to `amount`; one expense is recorded per account. Replaces `accountId`.',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(2)
+  @ValidateNested({ each: true })
+  @Type(() => CreateTransactionSplitSourceDto)
+  splits?: CreateTransactionSplitSourceDto[];
 
   @ApiPropertyOptional({ description: 'Optional contact/vendor ID associated with the withdrawal' })
   @IsOptional()

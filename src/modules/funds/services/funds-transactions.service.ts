@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import Decimal from 'decimal.js';
 import { DataSource, EntityManager, IsNull, Repository } from 'typeorm';
 import { ErrorCode } from '../../../common/constants/error-codes';
 import { DEFAULT_SYNC_STATUS } from '../../../common/constants/sync-status.constants';
@@ -20,6 +21,22 @@ import { LedgerService } from '../../ledger/services/ledger.service';
 import { CurrencyService } from '../../reference/services/currency.service';
 import { TransactionRefsService } from '../../transactions/services/transaction-refs.service';
 import { DepositFundDto, MoveFundCashDto, TransferFundBalanceDto, WithdrawFundDto } from '../dto';
+
+/** The accounts a fund payment is taken from: the one given, or each split, which must add up. */
+export function splitSources(
+  dto: Pick<WithdrawFundDto, 'accountId' | 'amount' | 'splits'>,
+): { accountId: string; amount: number }[] {
+  if (!dto.splits?.length) return [{ accountId: dto.accountId, amount: dto.amount }];
+  if (new Set(dto.splits.map((s) => s.accountId)).size !== dto.splits.length)
+    throw new BadRequestAppException(ErrorCode.TRANSACTION_SPLIT_DUPLICATE_ACCOUNT);
+  const total = dto.splits.reduce((sum, s) => sum.plus(s.amount), new Decimal(0));
+  if (!total.eq(dto.amount))
+    throw new BadRequestAppException(ErrorCode.TRANSACTION_SPLIT_SUM_MISMATCH, {
+      total: total.toString(),
+      amount: String(dto.amount),
+    });
+  return dto.splits;
+}
 
 @Injectable()
 export class FundsTransactionsService {
@@ -292,7 +309,9 @@ export class FundsTransactionsService {
 
   /**
    * Withdraw / Spend money from a fund via a physical account (UC-702 Outflow).
-   * Validates both physical account balance and fund balance in account.
+   * Validates both physical account balance and fund balance in account. A payment split over
+   * several accounts saves one expense per account, together or not at all: the fund's share of
+   * each account is read from the entries themselves. Returns the first one.
    */
   async withdraw(
     profileId: string,
@@ -307,27 +326,33 @@ export class FundsTransactionsService {
         throw new NotFoundAppException(ErrorCode.FUND_NOT_FOUND);
       }
 
-      const account = await this.balanceGuard.lockActiveAccount(manager, profileId, dto.accountId);
-      this.currencyService.assertValidAmount(dto.amount, account.currency);
-      dto.amount = this.currencyService.round(dto.amount, account.currency);
-
-      // 1. Verify physical account balance inside transaction
-      await this.balanceGuard.assertSpendable(manager, profileId, account, dto.amount);
-
-      // 2. Verify fund balance in this account inside transaction
-      const fundBalanceInAccount = await this.ledgerService.getFundBalanceInAccount(
-        profileId,
-        fund.id,
-        account.id,
-        manager,
-      );
-      if (fundBalanceInAccount < dto.amount) {
-        throw new BadRequestAppException(ErrorCode.FUND_INSUFFICIENT_BALANCE_IN_ACCOUNT, {
-          fund: fund.name,
-          account: account.name,
-          available: fundBalanceInAccount,
-          currency: account.currency,
-        });
+      const sources = splitSources(dto);
+      const parts: { account: AccountEntity; amount: number }[] = [];
+      // Sorted lock order, like transfers, so two split payments can't deadlock each other.
+      for (const source of [...sources].sort((a, b) => a.accountId.localeCompare(b.accountId))) {
+        const account = await this.balanceGuard.lockActiveAccount(
+          manager,
+          profileId,
+          source.accountId,
+        );
+        this.currencyService.assertValidAmount(source.amount, account.currency);
+        const amount = this.currencyService.round(source.amount, account.currency);
+        await this.balanceGuard.assertSpendable(manager, profileId, account, amount);
+        const available = await this.ledgerService.getFundBalanceInAccount(
+          profileId,
+          fund.id,
+          account.id,
+          manager,
+        );
+        if (available < amount) {
+          throw new BadRequestAppException(ErrorCode.FUND_INSUFFICIENT_BALANCE_IN_ACCOUNT, {
+            fund: fund.name,
+            account: account.name,
+            available,
+            currency: account.currency,
+          });
+        }
+        parts.push({ account, amount });
       }
 
       let person: PersonEntity | undefined;
@@ -347,13 +372,10 @@ export class FundsTransactionsService {
       if (dto.placeId) await this.refs.place(profileId, dto.placeId);
       if (dto.collectionId) await this.refs.openCollection(profileId, dto.collectionId);
 
-      const transaction = manager.create(TransactionEntity, {
+      const shared = {
         profileId,
-        accountId: account.id,
         fundId: fund.id,
         type: TransactionType.EXPENSE,
-        amount: dto.amount,
-        currency: account.currency,
         categorySlug: category?.slug,
         placeId: dto.placeId ?? null,
         collectionId: dto.collectionId ?? null,
@@ -362,9 +384,19 @@ export class FundsTransactionsService {
         people: person ? [person] : undefined,
         tags: await this.refs.tags(profileId, dto.tagSlugs ?? []),
         syncStatus: DEFAULT_SYNC_STATUS,
-      });
-
-      return await manager.save(TransactionEntity, transaction);
+      };
+      const [first] = await manager.save(
+        TransactionEntity,
+        parts.map(({ account, amount }) =>
+          manager.create(TransactionEntity, {
+            ...shared,
+            accountId: account.id,
+            amount,
+            currency: account.currency,
+          }),
+        ),
+      );
+      return first;
     });
   }
 }

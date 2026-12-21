@@ -41,13 +41,21 @@ export class ReportsService {
       qb.andWhere('tx.date < :endDate', { endDate: endDateExclusive(query.endDate) });
     }
 
+    if (query.fundId) {
+      qb.andWhere('tx.fund_id = :fundId', { fundId: query.fundId });
+    }
+
     const transactions = await qb.getMany();
 
     let totalIncome = 0;
     let totalExpense = 0;
+    const uncategorized = { totalAmount: 0, count: 0 };
 
     const categoryMap = new Map<string, { name: string; amount: number; count: number }>();
-    const accountMap = new Map<string, { name: string; income: number; expense: number }>();
+    const accountMap = new Map<
+      string,
+      { name: string; income: number; expense: number; count: number; expenseCount: number }
+    >();
     const placeMap = new Map<string, { name: string; amount: number; count: number }>();
     const tagMap = new Map<string, { slug: string; amount: number; count: number }>();
 
@@ -73,6 +81,9 @@ export class ReportsService {
           amount: current.amount + amount,
           count: current.count + 1,
         });
+      } else if (tx.type === TransactionType.EXPENSE) {
+        uncategorized.totalAmount += amount;
+        uncategorized.count += 1;
       }
 
       // Account breakdown
@@ -82,16 +93,22 @@ export class ReportsService {
           name: tx.account.name,
           income: 0,
           expense: 0,
+          count: 0,
+          expenseCount: 0,
         };
+        current.count += 1;
         if (tx.type === TransactionType.INCOME) {
           current.income += amount;
         } else if (tx.type === TransactionType.EXPENSE) {
           current.expense += amount;
+          current.expenseCount += 1;
         }
         accountMap.set(accKey, current);
       }
 
-      // Place breakdown
+      // Places and tags say where money was spent, so income does not count there.
+      if (tx.type !== TransactionType.EXPENSE) return;
+
       if (tx.place) {
         const placeKey = tx.place.id;
         const current = placeMap.get(placeKey) || {
@@ -136,6 +153,8 @@ export class ReportsService {
       income: val.income,
       expense: val.expense,
       net: val.income - val.expense,
+      count: val.count,
+      expenseCount: val.expenseCount,
     }));
 
     const places = Array.from(placeMap.entries()).map(([id, val]) => ({
@@ -152,6 +171,7 @@ export class ReportsService {
         startDate: query.startDate ?? null,
         endDate: query.endDate ?? null,
       },
+      count: transactions.length,
       cashFlow: {
         totalIncome,
         totalExpense,
@@ -159,6 +179,7 @@ export class ReportsService {
         savingsRate: Number(savingsRate.toFixed(2)),
       },
       categories,
+      uncategorized,
       accounts,
       places,
       tags,

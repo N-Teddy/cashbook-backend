@@ -1,5 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsDateString, IsOptional } from 'class-validator';
+import { IsDateString, IsOptional, IsUUID } from 'class-validator';
 
 export class QueryReportsDto {
   @ApiPropertyOptional({ example: '2026-01-01', description: 'Start date (YYYY-MM-DD)' })
@@ -11,4 +11,9 @@ export class QueryReportsDto {
   @IsDateString({ strict: true })
   @IsOptional()
   endDate?: string;
+
+  @ApiPropertyOptional({ description: 'Only what was paid from or received in this fund' })
+  @IsUUID()
+  @IsOptional()
+  fundId?: string;
 }
