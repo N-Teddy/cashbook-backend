@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
+  IsArray,
   IsDateString,
   IsNotEmpty,
   IsNumber,
@@ -46,4 +47,24 @@ export class TransferFundsDto {
   @IsString()
   @MaxLength(500)
   description?: string;
+
+  @ApiProperty({
+    required: false,
+    type: [String],
+    description: 'Tags of the transfer, kept on its outgoing entry like the place and collection',
+  })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  tagSlugs?: string[];
+
+  @ApiProperty({ required: false, description: 'Where it was made' })
+  @IsOptional()
+  @IsUUID()
+  placeId?: string;
+
+  @ApiProperty({ required: false, description: 'Open collection it belongs to' })
+  @IsOptional()
+  @IsUUID()
+  collectionId?: string;
 }

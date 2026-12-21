@@ -16,8 +16,11 @@ import {
   TransactionSplitSourceEntity,
   UserEntity,
 } from '../../../database/entities';
+import { AccountsTransactionsService } from '../../accounts/services/accounts-transactions.service';
+import { BalanceGuardService } from '../../ledger/services/balance-guard.service';
 import { LedgerService } from '../../ledger/services/ledger.service';
 import { CurrencyService } from '../../reference/services/currency.service';
+import type { TransactionQueryService } from '../../transactions/services/transaction-query.service';
 import { TransactionRefsService } from '../../transactions/services/transaction-refs.service';
 import type { UploadService } from '../../upload/services/upload.service';
 import { CollectionsService } from './collections.service';
@@ -38,6 +41,7 @@ suite('CollectionsService (Postgres)', () => {
   let ds: DataSource;
   let service: CollectionsService;
   let ledger: LedgerService;
+  let accountMoves: AccountsTransactionsService;
   let profileId: string;
   let cash: string;
   let momo: string;
@@ -90,6 +94,15 @@ suite('CollectionsService (Postgres)', () => {
       repo(TransactionEntity),
       ledger,
       {} as UploadService,
+      refs,
+    );
+    accountMoves = new AccountsTransactionsService(
+      repo(AccountEntity),
+      repo(TransactionEntity),
+      ledger,
+      new CurrencyService(),
+      new BalanceGuardService(ledger),
+      {} as TransactionQueryService,
       refs,
     );
     const user = await repo(UserEntity).save({
@@ -167,6 +180,22 @@ suite('CollectionsService (Postgres)', () => {
     expect(await service.findActiveFocus(profileId)).toBeNull();
     await expect(service.setFocus(profileId, first.id)).rejects.toMatchObject({
       response: { errorCode: 'ERR_COLLECTION_NOT_OPEN' },
+    });
+  });
+
+  it('a transfer counts once in its collection, and refuses a closed one', async () => {
+    const move = await make('Moving house');
+    await tx({ type: TransactionType.INCOME, amount: 5000 });
+    const dto = { fromAccountId: cash, toAccountId: momo, amount: 100, collectionId: move.id };
+    const { outboundTransaction, inboundTransaction } = await accountMoves.transfer(profileId, dto);
+    expect(outboundTransaction.collectionId).toBe(move.id);
+    expect(inboundTransaction.collectionId ?? null).toBeNull();
+    const counted = (await service.findAll(profileId, {})).find((x) => x.id === move.id);
+    expect(counted).toMatchObject({ transactionCount: 1, spent: 0 });
+
+    await ds.getRepository(CollectionEntity).update(move.id, { status: CollectionStatus.CLOSED });
+    await expect(accountMoves.transfer(profileId, dto)).rejects.toMatchObject({
+      errorCode: 'ERR_COLLECTION_NOT_OPEN',
     });
   });
 });

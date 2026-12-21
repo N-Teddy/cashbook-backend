@@ -18,6 +18,7 @@ import { LedgerService } from '../../ledger/services/ledger.service';
 import { CurrencyService } from '../../reference/services/currency.service';
 import { QueryTransactionsDto } from '../../transactions/dto/query-transactions.dto';
 import { TransactionQueryService } from '../../transactions/services/transaction-query.service';
+import { TransactionRefsService } from '../../transactions/services/transaction-refs.service';
 import { ReconcileAccountDto, TransferFundsDto } from '../dto';
 
 /** Description of the expense a transfer fee creates; clients translate it by this exact text. */
@@ -34,6 +35,7 @@ export class AccountsTransactionsService {
     private readonly currencyService: CurrencyService,
     private readonly balanceGuard: BalanceGuardService,
     private readonly transactionQueryService: TransactionQueryService,
+    private readonly refs: TransactionRefsService,
   ) {}
 
   /**
@@ -44,6 +46,9 @@ export class AccountsTransactionsService {
     if (dto.fromAccountId === dto.toAccountId) {
       throw new BadRequestAppException(ErrorCode.ACCOUNT_TRANSFER_SAME_ACCOUNT);
     }
+    const tags = await this.refs.tags(profileId, dto.tagSlugs ?? []);
+    if (dto.placeId) await this.refs.place(profileId, dto.placeId);
+    if (dto.collectionId) await this.refs.openCollection(profileId, dto.collectionId);
 
     return this.transactionRepository.manager.transaction(async (manager) => {
       // Deterministic lock acquisition to eliminate deadlocks
@@ -109,6 +114,10 @@ export class AccountsTransactionsService {
           description: dto.description || `Transfer to ${toAccount.name}`,
           accountId: fromAccount.id,
           isReversed: false,
+          // On this leg only, so that a transfer counts once under its tags, place and collection.
+          tags,
+          placeId: dto.placeId ?? null,
+          collectionId: dto.collectionId ?? null,
         },
         {
           profileId,
