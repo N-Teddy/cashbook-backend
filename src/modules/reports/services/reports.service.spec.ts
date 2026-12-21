@@ -9,16 +9,25 @@ const account = { id: 'a', name: 'Cash' };
 const place = { id: 'p', name: 'Market' };
 const tags = [{ slug: 'home' }];
 const rows = [
-  { type: TransactionType.INCOME, amount: '100', account, place, tags },
   {
+    type: TransactionType.INCOME,
+    amount: '100',
+    date: '2026-12-01T09:00:00Z',
+    account,
+    place,
+    tags,
+  },
+  {
+    id: 'big',
     type: TransactionType.EXPENSE,
     amount: '30',
+    date: '2026-12-03T09:00:00Z',
     account,
     place,
     tags,
     category: { slug: 'food', name: 'Food' },
   },
-  { type: TransactionType.EXPENSE, amount: '10', account, tags: [] },
+  { type: TransactionType.EXPENSE, amount: '10', date: '2026-12-03T18:00:00Z', account, tags: [] },
 ];
 
 describe('ReportsService', () => {
@@ -48,5 +57,12 @@ describe('ReportsService', () => {
     expect(r.accounts[0]).toMatchObject({ income: 100, expense: 40, count: 3, expenseCount: 2 });
     expect(r.places).toEqual([{ placeId: 'p', name: 'Market', totalSpent: 30, count: 1 }]);
     expect(r.tags).toEqual([{ slug: 'home', amount: 30, count: 1 }]);
+    expect(r.biggestExpense).toEqual({
+      id: 'big',
+      description: null,
+      category: 'Food',
+      amount: 30,
+    });
+    expect(r.busiestDay).toEqual({ date: '2026-12-03', count: 2 });
   });
 });

@@ -9,6 +9,14 @@ import { TransactionEntity } from '../../../database/entities/transaction.entity
 import { cashFlowScope } from '../../ledger/cash-flow-scope';
 import { QueryReportsDto } from '../dto/query-reports.dto';
 
+const biggestExpense = (tx: TransactionEntity | null) =>
+  tx && {
+    id: tx.id,
+    description: tx.description ?? null,
+    category: tx.category?.name ?? null,
+    amount: Number(tx.amount),
+  };
+
 @Injectable()
 export class ReportsService {
   constructor(
@@ -27,7 +35,11 @@ export class ReportsService {
       .leftJoinAndSelect('tx.place', 'place')
       .leftJoinAndSelect('tx.tags', 'tags')
       .where('tx.profile_id = :profileId', { profileId })
-      .andWhere(cashFlowScope('tx'));
+      .andWhere(cashFlowScope('tx'))
+      // A gift or a loan alone must not make a month look used while its totals are zero.
+      .andWhere('tx.type IN (:...types)', {
+        types: [TransactionType.INCOME, TransactionType.EXPENSE],
+      });
 
     if (query.startDate && query.endDate && new Date(query.startDate) > new Date(query.endDate)) {
       throw new BadRequestAppException(ErrorCode.REPORT_START_AFTER_END);
@@ -50,6 +62,8 @@ export class ReportsService {
     let totalIncome = 0;
     let totalExpense = 0;
     const uncategorized = { totalAmount: 0, count: 0 };
+    let biggest: TransactionEntity | null = null;
+    const dayMap = new Map<string, number>();
 
     const categoryMap = new Map<string, { name: string; amount: number; count: number }>();
     const accountMap = new Map<
@@ -61,6 +75,11 @@ export class ReportsService {
 
     transactions.forEach((tx) => {
       const amount = Number(tx.amount) || 0;
+      // shortcut: UTC days, like the period's bounds; use the profile's time zone once it has one.
+      const day = new Date(tx.date).toISOString().slice(0, 10);
+      dayMap.set(day, (dayMap.get(day) ?? 0) + 1);
+      if (tx.type === TransactionType.EXPENSE && amount > Number(biggest?.amount ?? 0))
+        biggest = tx;
 
       if (tx.type === TransactionType.INCOME) {
         totalIncome += amount;
@@ -165,6 +184,7 @@ export class ReportsService {
     }));
 
     const tags = Array.from(tagMap.values());
+    const [busiest] = [...dayMap].sort((a, b) => b[1] - a[1] || b[0].localeCompare(a[0]));
 
     return {
       period: {
@@ -183,6 +203,8 @@ export class ReportsService {
       accounts,
       places,
       tags,
+      biggestExpense: biggestExpense(biggest),
+      busiestDay: busiest ? { date: busiest[0], count: busiest[1] } : null,
     };
   }
 }
