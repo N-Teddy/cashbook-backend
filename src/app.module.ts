@@ -12,6 +12,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { CategoriesTagsModule } from './modules/categories-tags/categories-tags.module';
 import { CollectionsModule } from './modules/collections/collections.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
+import { FeedbackModule } from './modules/feedback/feedback.module';
 import { FundsModule } from './modules/funds/funds.module';
 import { HealthModule } from './modules/health/health.module';
 import { LedgerModule } from './modules/ledger/ledger.module';
@@ -54,6 +55,7 @@ import { UploadModule } from './modules/upload/upload.module';
     TemplatesModule,
     LedgerModule,
     ReferenceModule,
+    FeedbackModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },

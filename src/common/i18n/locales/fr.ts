@@ -334,6 +334,7 @@ export const fr: Locale = {
     [SuccessCode.PROFILE_PIN_RESET]: 'Code PIN du profil réinitialisé.',
     [SuccessCode.AUTH_TOKEN_REFRESHED]: 'Session actualisée.',
     [SuccessCode.AUTH_LOGOUT]: 'Vous avez été déconnecté.',
+    [SuccessCode.FEEDBACK_SENT]: 'Merci, votre message a été envoyé.',
 
     // ── Group B: accounts, funds, ledger ──
     [SuccessCode.ACCOUNT_CREATED]: 'Compte créé.',

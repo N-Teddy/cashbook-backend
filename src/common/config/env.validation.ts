@@ -36,6 +36,7 @@ export const envValidationSchema = Joi.object({
   SMTP_USER: Joi.string().allow('').optional(),
   SMTP_PASS: Joi.string().allow('').optional(),
   SMTP_FROM: Joi.string().default('Cashbook <no-reply@cashbook.local>'),
+  SUPPORT_EMAIL: Joi.string().email().allow('').optional(),
 
   SALT_ROUNDS_PASSWORD: Joi.number().default(12),
   SALT_ROUNDS_OTP: Joi.number().default(10),

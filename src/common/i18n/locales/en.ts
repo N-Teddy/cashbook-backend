@@ -305,6 +305,7 @@ export const en: Locale = {
     [SuccessCode.PROFILE_PIN_RESET]: 'Profile PIN reset.',
     [SuccessCode.AUTH_TOKEN_REFRESHED]: 'Session refreshed.',
     [SuccessCode.AUTH_LOGOUT]: 'You have been signed out.',
+    [SuccessCode.FEEDBACK_SENT]: 'Thank you, your feedback was sent.',
 
     // ── Group B: accounts, funds, ledger ──
     [SuccessCode.ACCOUNT_CREATED]: 'Account created.',

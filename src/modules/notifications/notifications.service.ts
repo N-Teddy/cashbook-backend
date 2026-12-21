@@ -108,4 +108,17 @@ export class NotificationsService {
       throw error;
     }
   }
+
+  /** An idea or improvement for the team, in plain text. `replyTo` only when the user agreed to an answer. */
+  async sendFeedback(kind: string, message: string, replyTo?: string): Promise<void> {
+    const to = this.configService.supportEmail;
+    if (!to) throw new Error('SUPPORT_EMAIL is not set: feedback cannot be sent');
+    await this.transporter.sendMail({
+      from: this.configService.smtpFrom,
+      to,
+      replyTo,
+      subject: `Cashbook feedback: ${kind}`,
+      text: `${message}\n\n${replyTo ? `Reply to: ${replyTo}` : 'No reply wanted.'}`,
+    });
+  }
 }

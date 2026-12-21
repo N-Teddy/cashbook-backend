@@ -153,6 +153,12 @@ export class AppConfigService {
     return this.configService.get<string>('SMTP_FROM', 'Cashbook <no-reply@cashbook.local>');
   }
 
+  /** Where feedback goes. Development falls back to the sender, as Maildev catches everything. */
+  get supportEmail(): string {
+    const email = this.configService.get<string>('SUPPORT_EMAIL', '');
+    return email || (this.isProduction ? '' : this.smtpFrom);
+  }
+
   get saltRoundsPassword(): number {
     return this.configService.get<number>('SALT_ROUNDS_PASSWORD', 12);
   }
