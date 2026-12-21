@@ -121,6 +121,13 @@ suite('Transaction labels (Postgres)', () => {
     expect(await amounts({ untagged: true })).toEqual([400, 600, 700, 9000]);
   });
 
+  it('search reads the note, the category and the account, in the list and the totals', async () => {
+    expect(await amounts({ search: 'FOO' })).toEqual([400, 1000, 2500]);
+    expect(await amounts({ search: 'cash' })).toHaveLength(6);
+    expect((await query.summary(profileId, { search: 'cash' })).count).toBe(6);
+    expect(await amounts({ search: 'nothing' })).toEqual([]);
+  });
+
   it('summary counts every match but totals only standing income and expenses', async () => {
     expect(await query.summary(profileId, { categorySlug: 'food' })).toEqual({
       count: 3,

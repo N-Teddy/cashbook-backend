@@ -75,7 +75,9 @@ export class QueryTransactionsDto {
   @IsOptional()
   personId?: string;
 
-  @ApiPropertyOptional({ description: 'Search keyword across description or category' })
+  @ApiPropertyOptional({
+    description: 'Search keyword across description, category or account name',
+  })
   @IsString()
   @IsOptional()
   search?: string;

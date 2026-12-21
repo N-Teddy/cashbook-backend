@@ -82,7 +82,9 @@ export class TransactionQueryService {
 
     if (query.search?.trim()) {
       qb.andWhere(
-        '(LOWER(transaction.description) LIKE :search OR LOWER(category.name) LIKE :search)',
+        `(LOWER(transaction.description) LIKE :search OR LOWER(category.name) LIKE :search
+          OR EXISTS (SELECT 1 FROM accounts sa
+            WHERE sa.id = transaction.account_id AND LOWER(sa.name) LIKE :search))`,
         { search: `%${query.search.trim().toLowerCase()}%` },
       );
     }
