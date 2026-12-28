@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { AppConfigService } from '../../../common/config/config.service';
 import { ErrorCode } from '../../../common/constants/error-codes';
 import { OtpType } from '../../../common/enums/otp-type.enum';
@@ -12,8 +12,11 @@ import {
   UnauthorizedAppException,
 } from '../../../common/exceptions/app.exception';
 import { AuthResponse } from '../../../common/interfaces/auth.interface';
+import { ProfileEntity } from '../../../database/entities/profile.entity';
+import { TransactionEntity } from '../../../database/entities/transaction.entity';
 import { UserEntity } from '../../../database/entities/user.entity';
 import { buildAuthResponse } from '../auth-response.util';
+import { DeleteAccountDto } from '../dto/delete-account.dto';
 import { GoogleAuthDto } from '../dto/google-auth.dto';
 import { LoginDto } from '../dto/login.dto';
 import { RegisterDto } from '../dto/register.dto';
@@ -229,5 +232,30 @@ export class AuthService {
     }
 
     return buildAuthResponse(freshUser);
+  }
+
+  /**
+   * Erases the user with every profile and all their data, for good. Sessions end with it:
+   * the refresh tokens go in the same cascade and the access token no longer finds its user.
+   */
+  async deleteAccount(user: UserEntity, dto: DeleteAccountDto): Promise<void> {
+    // shortcut: a Google-only account has no password to check; ask for an email code when Google sign-in ships.
+    if (user.passwordHash && !(await bcrypt.compare(dto.password ?? '', user.passwordHash))) {
+      throw new UnauthorizedAppException(ErrorCode.AUTH_CURRENT_PASSWORD_INCORRECT);
+    }
+
+    await this.userRepository.manager.transaction(async (manager) => {
+      const profiles = await manager.find(ProfileEntity, {
+        where: { userId: user.id },
+        withDeleted: true,
+        select: { id: true },
+      });
+      // Entries first: they hold their account with RESTRICT, which would stop the cascade from the profiles.
+      if (profiles.length > 0) {
+        await manager.delete(TransactionEntity, { profileId: In(profiles.map((p) => p.id)) });
+      }
+      // shortcut: uploaded pictures stay in storage; sweep them when storage cleanup exists.
+      await manager.delete(UserEntity, { id: user.id });
+    });
   }
 }

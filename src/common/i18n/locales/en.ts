@@ -38,7 +38,7 @@ export const en: Locale = {
     [ErrorCode.AUTH_OTP_EXPIRED]: 'This code has expired. Please request a new code.',
     [ErrorCode.AUTH_OTP_TOO_MANY_ATTEMPTS]:
       'Too many incorrect attempts. Please request a new code.',
-    [ErrorCode.AUTH_OTP_INVALID]: 'Invalid code. {{attemptsLeft}} attempt(s) remaining.',
+    [ErrorCode.AUTH_OTP_INVALID]: 'Invalid code. Attempts remaining: {{attemptsLeft}}.',
     [ErrorCode.PROFILE_PIN_REQUIRED]:
       'A 4- or 6-digit PIN is required to turn on the profile lock.',
     [ErrorCode.PROFILE_BASE_CURRENCY_LOCKED]:
@@ -294,6 +294,7 @@ export const en: Locale = {
       'Password reset. You can now sign in with your new password.',
     [SuccessCode.AUTH_ACCOUNT_LINKED]: 'Your email and password are now linked to your account.',
     [SuccessCode.AUTH_LOGOUT_ALL]: 'You have been signed out of all devices.',
+    [SuccessCode.AUTH_ACCOUNT_DELETED]: 'Your account and its data have been deleted.',
     [SuccessCode.PROFILE_CREATED]: 'Profile created.',
     [SuccessCode.PROFILE_UPDATED]: 'Profile updated.',
     [SuccessCode.PROFILE_DELETED]: 'Profile deleted.',
@@ -303,6 +304,7 @@ export const en: Locale = {
     [SuccessCode.PROFILE_PIN_UPDATED]: 'Profile PIN updated.',
     [SuccessCode.PROFILE_PIN_RESET_CODE_SENT]: 'A PIN reset code has been sent to your email.',
     [SuccessCode.PROFILE_PIN_RESET]: 'Profile PIN reset.',
+    [SuccessCode.PROFILE_PIN_REMOVED]: 'Profile PIN removed.',
     [SuccessCode.AUTH_TOKEN_REFRESHED]: 'Session refreshed.',
     [SuccessCode.AUTH_LOGOUT]: 'You have been signed out.',
     [SuccessCode.FEEDBACK_SENT]: 'Thank you, your feedback was sent.',
@@ -404,36 +406,36 @@ export const en: Locale = {
   email: {
     otp: {
       [OtpType.EMAIL_VERIFICATION]: {
-        subject: 'Cashbook Verification Code',
+        subject: 'CashBook Verification Code',
         title: 'Verify your email address',
-        actionText: 'Enter this code in Cashbook to confirm this email address is yours.',
+        actionText: 'Enter this code in CashBook to confirm this email address is yours.',
         notice:
-          'This code expires in <strong>15 minutes</strong>. If you didn’t create a Cashbook account, you can ignore this email.',
+          'This code expires in <strong>15 minutes</strong>. If you didn’t create a CashBook account, you can ignore this email.',
       },
       [OtpType.PASSWORD_RESET]: {
-        subject: 'Cashbook Password Reset Code',
+        subject: 'CashBook Password Reset Code',
         title: 'Reset your password',
-        actionText: 'Enter this code in Cashbook to choose a new password.',
+        actionText: 'Enter this code in CashBook to choose a new password.',
         notice:
           'This code expires in <strong>15 minutes</strong>. If you didn’t ask to reset your password, ignore this email. Your password stays the same.',
       },
       [OtpType.ACCOUNT_LINKING]: {
-        subject: 'Cashbook Account Linking Verification',
+        subject: 'CashBook Account Linking Verification',
         title: 'Add a password to your account',
         actionText:
-          'Enter this code in Cashbook to sign in with this email and a password, as well as with Google.',
+          'Enter this code in CashBook to sign in with this email and a password, as well as with Google.',
         notice:
           'This code expires in <strong>15 minutes</strong>. If you didn’t ask for this, ignore this email.',
       },
       [OtpType.PIN_RESET]: {
-        subject: 'Cashbook Profile PIN Reset Code',
+        subject: 'CashBook Profile PIN Reset Code',
         title: 'Reset your profile PIN',
-        actionText: 'Enter this code in Cashbook to set a new PIN for your profile.',
+        actionText: 'Enter this code in CashBook to set a new PIN for your profile.',
         notice:
           'This code expires in <strong>15 minutes</strong>. If you didn’t ask to reset your PIN, ignore this email. Your PIN stays the same.',
       },
     },
     footer:
-      'You are receiving this email because a code was requested for this address in Cashbook.',
+      'You are receiving this email because a code was requested for this address in CashBook.',
   },
 };

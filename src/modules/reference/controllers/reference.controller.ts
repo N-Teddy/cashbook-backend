@@ -1,7 +1,8 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
-import { CountryDefinition } from '../constants/countries.data';
-import { CurrencyDefinition } from '../constants/currencies.data';
+import { langStorage } from '../../../common/i18n/i18n.service';
+import { COUNTRY_NAMES_FR, CountryDefinition } from '../constants/countries.data';
+import { CURRENCY_NAMES_FR, CurrencyDefinition } from '../constants/currencies.data';
 import { WorldRegion } from '../constants/regions.constant';
 import { CurrencyService } from '../services/currency.service';
 
@@ -24,10 +25,13 @@ export class ReferenceController {
   })
   @ApiResponse({ status: 200, description: 'List of supported countries' })
   getCountries(@Query('all') all?: string): CountryDefinition[] {
-    if (all === 'true') {
-      return this.currencyService.getAllCountries();
-    }
-    return this.currencyService.getSupportedCountries();
+    const countries =
+      all === 'true'
+        ? this.currencyService.getAllCountries()
+        : this.currencyService.getSupportedCountries();
+    // Names follow Accept-Language, like every message.
+    if (langStorage.getStore() !== 'fr') return countries;
+    return countries.map((c) => ({ ...c, name: COUNTRY_NAMES_FR[c.code] ?? c.name }));
   }
 
   @Get('currencies')
@@ -38,7 +42,9 @@ export class ReferenceController {
   })
   @ApiResponse({ status: 200, description: 'List of supported currencies' })
   getCurrencies(): CurrencyDefinition[] {
-    return this.currencyService.getSupportedCurrencies();
+    const currencies = this.currencyService.getSupportedCurrencies();
+    if (langStorage.getStore() !== 'fr') return currencies;
+    return currencies.map((c) => ({ ...c, name: CURRENCY_NAMES_FR[c.code] ?? c.name }));
   }
 
   @Get('regions')

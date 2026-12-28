@@ -125,6 +125,29 @@ export class ProfilePinService {
     );
   }
 
+  /** Turns the lock off: the PIN is checked first, then forgotten together with fingerprint unlock. */
+  async removePin(userId: string, profileId: string, dto: VerifyPinDto): Promise<void> {
+    const profile = await this.findWithPin(userId, profileId);
+
+    if (!profile.pinHash) {
+      throw new BadRequestAppException(ErrorCode.PROFILE_PIN_NOT_CONFIGURED);
+    }
+    if (!(await this.checkPin(profile, dto.pin))) {
+      throw new UnauthorizedAppException(ErrorCode.PROFILE_PIN_INCORRECT);
+    }
+
+    await this.profileRepository.update(
+      { id: profile.id },
+      {
+        pinHash: null,
+        isLockEnabled: false,
+        isBiometricEnabled: false,
+        pinFailedAttempts: 0,
+        pinLockedUntil: null,
+      },
+    );
+  }
+
   async forgotPin(user: UserEntity, profileId: string): Promise<void> {
     const profile = await this.findWithPin(user.id, profileId);
 

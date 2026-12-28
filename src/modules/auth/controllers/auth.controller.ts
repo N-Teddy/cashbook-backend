@@ -10,6 +10,7 @@ import { AuthResponse } from '../../../common/interfaces/auth.interface';
 import { OperationResult, operationResult } from '../../../common/interfaces/operation-result';
 import { UserEntity } from '../../../database/entities/user.entity';
 import { setAuthCookies } from '../auth-cookies.util';
+import { DeleteAccountDto } from '../dto/delete-account.dto';
 import { GoogleAuthDto } from '../dto/google-auth.dto';
 import { LoginDto } from '../dto/login.dto';
 import { RegisterDto } from '../dto/register.dto';
@@ -102,5 +103,18 @@ export class AuthController {
   @ApiResponse({ status: 200, description: 'User account details.' })
   async getMe(@CurrentUser() user: UserEntity): Promise<AuthResponse> {
     return this.authService.getMe(user);
+  }
+
+  @Post('delete-account')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: 'Delete the authenticated user and all their data, permanently' })
+  @ApiResponse({ status: 200, description: 'Account deleted.' })
+  async deleteAccount(
+    @CurrentUser() user: UserEntity,
+    @Body() dto: DeleteAccountDto,
+  ): Promise<OperationResult<null>> {
+    await this.authService.deleteAccount(user, dto);
+    return operationResult(null, SuccessCode.AUTH_ACCOUNT_DELETED);
   }
 }

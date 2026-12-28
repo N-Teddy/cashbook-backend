@@ -44,7 +44,7 @@ export const fr: Locale = {
     [ErrorCode.AUTH_OTP_EXPIRED]: 'Ce code a expiré. Veuillez demander un nouveau code.',
     [ErrorCode.AUTH_OTP_TOO_MANY_ATTEMPTS]:
       'Trop de tentatives incorrectes. Veuillez demander un nouveau code.',
-    [ErrorCode.AUTH_OTP_INVALID]: 'Code invalide. Il vous reste {{attemptsLeft}} tentative(s).',
+    [ErrorCode.AUTH_OTP_INVALID]: 'Code invalide. Tentatives restantes : {{attemptsLeft}}.',
     [ErrorCode.PROFILE_PIN_REQUIRED]:
       'Un code PIN à 4 ou 6 chiffres est requis pour activer le verrouillage du profil.',
     [ErrorCode.PROFILE_BASE_CURRENCY_LOCKED]:
@@ -322,6 +322,7 @@ export const fr: Locale = {
     [SuccessCode.AUTH_ACCOUNT_LINKED]:
       'Votre adresse e-mail et votre mot de passe sont désormais associés à votre compte.',
     [SuccessCode.AUTH_LOGOUT_ALL]: 'Vous avez été déconnecté de tous vos appareils.',
+    [SuccessCode.AUTH_ACCOUNT_DELETED]: 'Votre compte et ses données ont été supprimés.',
     [SuccessCode.PROFILE_CREATED]: 'Profil créé.',
     [SuccessCode.PROFILE_UPDATED]: 'Profil mis à jour.',
     [SuccessCode.PROFILE_DELETED]: 'Profil supprimé.',
@@ -332,6 +333,7 @@ export const fr: Locale = {
     [SuccessCode.PROFILE_PIN_RESET_CODE_SENT]:
       'Un code de réinitialisation du PIN a été envoyé à votre adresse e-mail.',
     [SuccessCode.PROFILE_PIN_RESET]: 'Code PIN du profil réinitialisé.',
+    [SuccessCode.PROFILE_PIN_REMOVED]: 'Code PIN du profil supprimé.',
     [SuccessCode.AUTH_TOKEN_REFRESHED]: 'Session actualisée.',
     [SuccessCode.AUTH_LOGOUT]: 'Vous avez été déconnecté.',
     [SuccessCode.FEEDBACK_SENT]: 'Merci, votre message a été envoyé.',
@@ -432,37 +434,37 @@ export const fr: Locale = {
   email: {
     otp: {
       [OtpType.EMAIL_VERIFICATION]: {
-        subject: 'Code de vérification Cashbook',
+        subject: 'Code de vérification CashBook',
         title: 'Vérifiez votre adresse e-mail',
         actionText:
-          'Saisissez ce code dans Cashbook pour confirmer que cette adresse e-mail est bien la vôtre.',
+          'Saisissez ce code dans CashBook pour confirmer que cette adresse e-mail est bien la vôtre.',
         notice:
-          'Ce code expire dans <strong>15 minutes</strong>. Si vous n’avez pas créé de compte Cashbook, ignorez cet e-mail.',
+          'Ce code expire dans <strong>15 minutes</strong>. Si vous n’avez pas créé de compte CashBook, ignorez cet e-mail.',
       },
       [OtpType.PASSWORD_RESET]: {
-        subject: 'Code de réinitialisation du mot de passe Cashbook',
+        subject: 'Code de réinitialisation du mot de passe CashBook',
         title: 'Réinitialisez votre mot de passe',
-        actionText: 'Saisissez ce code dans Cashbook pour choisir un nouveau mot de passe.',
+        actionText: 'Saisissez ce code dans CashBook pour choisir un nouveau mot de passe.',
         notice:
           'Ce code expire dans <strong>15 minutes</strong>. Si vous n’avez pas demandé cette réinitialisation, ignorez cet e-mail. Votre mot de passe reste inchangé.',
       },
       [OtpType.ACCOUNT_LINKING]: {
-        subject: "Vérification de l'association de compte Cashbook",
+        subject: "Vérification de l'association de compte CashBook",
         title: 'Ajoutez un mot de passe à votre compte',
         actionText:
-          'Saisissez ce code dans Cashbook pour vous connecter aussi avec cette adresse e-mail et un mot de passe.',
+          'Saisissez ce code dans CashBook pour vous connecter aussi avec cette adresse e-mail et un mot de passe.',
         notice:
           'Ce code expire dans <strong>15 minutes</strong>. Si vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail.',
       },
       [OtpType.PIN_RESET]: {
-        subject: 'Code de réinitialisation du PIN de profil Cashbook',
+        subject: 'Code de réinitialisation du PIN de profil CashBook',
         title: 'Réinitialisez le PIN de votre profil',
         actionText:
-          'Saisissez ce code dans Cashbook pour définir un nouveau PIN pour votre profil.',
+          'Saisissez ce code dans CashBook pour définir un nouveau PIN pour votre profil.',
         notice:
           'Ce code expire dans <strong>15 minutes</strong>. Si vous n’avez pas demandé cette réinitialisation, ignorez cet e-mail. Votre PIN reste inchangé.',
       },
     },
-    footer: 'Vous recevez cet e-mail car un code a été demandé pour cette adresse dans Cashbook.',
+    footer: 'Vous recevez cet e-mail car un code a été demandé pour cette adresse dans CashBook.',
   },
 };

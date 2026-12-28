@@ -54,6 +54,19 @@ export class ProfileSecurityController {
     return operationResult(null, SuccessCode.PROFILE_PIN_UPDATED);
   }
 
+  @Post(':id/remove-pin')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Remove the profile PIN lock (the current PIN is required)' })
+  @ApiResponse({ status: 200, description: 'PIN removed, lock and biometric unlock turned off.' })
+  async removePin(
+    @CurrentUser() user: UserEntity,
+    @Param('id', ParseUUIDPipe) profileId: string,
+    @Body() dto: VerifyPinDto,
+  ): Promise<OperationResult<null>> {
+    await this.profilePinService.removePin(user.id, profileId, dto);
+    return operationResult(null, SuccessCode.PROFILE_PIN_REMOVED);
+  }
+
   @Post(':id/forgot-pin')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Request profile PIN reset OTP code via email' })
