@@ -12,9 +12,14 @@ import {
   UnauthorizedAppException,
 } from '../../../common/exceptions/app.exception';
 import { AuthResponse } from '../../../common/interfaces/auth.interface';
+import { AttachmentEntity } from '../../../database/entities/attachment.entity';
+import { CollectionEntity } from '../../../database/entities/collection.entity';
+import { PersonEntity } from '../../../database/entities/person.entity';
+import { PlaceEntity } from '../../../database/entities/place.entity';
 import { ProfileEntity } from '../../../database/entities/profile.entity';
 import { TransactionEntity } from '../../../database/entities/transaction.entity';
 import { UserEntity } from '../../../database/entities/user.entity';
+import { UploadService } from '../../upload/services/upload.service';
 import { buildAuthResponse } from '../auth-response.util';
 import { DeleteAccountDto } from '../dto/delete-account.dto';
 import { GoogleAuthDto } from '../dto/google-auth.dto';
@@ -36,6 +41,7 @@ export class AuthService {
     private readonly otpService: OtpService,
     private readonly googleAuthService: GoogleAuthService,
     private readonly authTokensService: AuthTokensService,
+    private readonly uploadService: UploadService,
   ) {}
 
   async register(dto: RegisterDto): Promise<AuthResponse> {
@@ -244,18 +250,37 @@ export class AuthService {
       throw new UnauthorizedAppException(ErrorCode.AUTH_CURRENT_PASSWORD_INCORRECT);
     }
 
-    await this.userRepository.manager.transaction(async (manager) => {
+    const files = await this.userRepository.manager.transaction(async (manager) => {
       const profiles = await manager.find(ProfileEntity, {
         where: { userId: user.id },
         withDeleted: true,
-        select: { id: true },
+        select: { id: true, avatarUrl: true },
       });
+      const profileId = In(profiles.map((p) => p.id));
+      const owned = { where: { profileId }, withDeleted: true } as const;
+      // Read before the rows go: the URLs are the only trace of the files.
+      const urls = [
+        ...profiles.map((p) => p.avatarUrl),
+        ...(await manager.find(CollectionEntity, owned)).map((c) => c.image),
+        ...(await manager.find(PlaceEntity, owned)).map((p) => p.image),
+        ...(await manager.find(PersonEntity, owned)).map((p) => p.image),
+        ...(
+          await manager.find(AttachmentEntity, {
+            where: { transaction: { profileId } },
+            withDeleted: true,
+          })
+        ).map((a) => a.fileUrl),
+      ];
       // Entries first: they hold their account with RESTRICT, which would stop the cascade from the profiles.
       if (profiles.length > 0) {
-        await manager.delete(TransactionEntity, { profileId: In(profiles.map((p) => p.id)) });
+        await manager.delete(TransactionEntity, { profileId });
       }
-      // shortcut: uploaded pictures stay in storage; sweep them when storage cleanup exists.
       await manager.delete(UserEntity, { id: user.id });
+      return urls;
     });
+    // After the commit and without making the user wait: a file left behind is logged, a file
+    // deleted for an account that still exists could not be put back.
+    // shortcut: a crash right here leaves the files; add a sweep of unreferenced files if storage grows.
+    void this.uploadService.deleteByUrls(files);
   }
 }

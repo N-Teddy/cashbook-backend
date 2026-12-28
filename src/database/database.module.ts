@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -17,7 +18,10 @@ import { AppConfigService } from '../common/config/config.service';
         password: configService.dbPassword,
         database: configService.dbName,
         autoLoadEntities: true,
-        synchronize: configService.dbSynchronize,
+        // The schema changes through migrations only (never synchronize), applied here at start-up.
+        // shortcut: instances starting together would each try, run `pnpm migration:run` as a deploy step once there is more than one.
+        migrations: [join(__dirname, 'migrations/*.js')],
+        migrationsRun: true,
         logging: configService.dbLogging,
         ssl: configService.isProduction ? { rejectUnauthorized: false } : false,
       }),

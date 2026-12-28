@@ -4,8 +4,10 @@ import {
   ExceptionFilter,
   HttpException,
   HttpStatus,
+  Inject,
   Injectable,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { QueryFailedError } from 'typeorm';
@@ -13,6 +15,10 @@ import { ErrorCode } from '../constants/error-codes';
 import { AppException } from '../exceptions/app.exception';
 import { I18nService, TranslationParams } from '../i18n/i18n.service';
 import { ApiErrorResponse } from '../interfaces/response.interface';
+
+/** Provided in AppModule: tells the team about a 5xx. A token, so this file stays loadable by Jest. */
+export const SERVER_ERROR_ALERT = 'SERVER_ERROR_ALERT';
+const ALERT_EVERY_MS = 60 * 60_000;
 
 export interface AppError {
   status: number;
@@ -73,7 +79,15 @@ export class GlobalExceptionFilter implements ExceptionFilter {
   // NODE_ENV read directly: AppConfigService pulls ESM-only @nestjs/config, which Jest cannot load.
   private readonly isProduction = process.env.NODE_ENV === 'production';
 
-  constructor(private readonly i18n: I18nService) {}
+  /** When each failing route last raised an alert: one an hour per route, not one per request. */
+  private readonly alerted = new Map<string, number>();
+
+  constructor(
+    private readonly i18n: I18nService,
+    @Optional()
+    @Inject(SERVER_ERROR_ALERT)
+    private readonly alert?: (subject: string, text: string) => unknown,
+  ) {}
 
   catch(exception: unknown, host: ArgumentsHost) {
     const ctx = host.switchToHttp();
@@ -87,6 +101,12 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     let body = details;
     if (status >= 500) {
       this.logger.error(where, stack);
+      // The route pattern, not the path: ids would make every failure look new.
+      const route = `${request.method} ${request.route?.path ?? request.path}`;
+      if (this.alert && Date.now() - (this.alerted.get(route) ?? 0) > ALERT_EVERY_MS) {
+        this.alerted.set(route, Date.now());
+        void this.alert(`API ${errorCode} ${route}`, stack ?? 'No stack.');
+      }
       if (!this.isProduction && exception instanceof Error) {
         body = { ...details, debug: exception.message };
       }

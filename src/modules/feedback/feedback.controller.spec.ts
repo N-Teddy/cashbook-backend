@@ -42,6 +42,19 @@ describe('FeedbackController', () => {
     expect(sendMail).not.toHaveBeenCalled();
   });
 
+  it('mails a crash report to support, and never fails for lack of a mailbox', async () => {
+    const report = { message: 'boom', where: 'screen', app: '0.0.4 android 14', fatal: true };
+    const withBox = setup('support@test.local');
+    await withBox.controller.crash(report);
+    expect(withBox.sendMail.mock.calls[0][0]).toMatchObject({
+      to: 'support@test.local',
+      subject: 'Cashbook problem: app crash 0.0.4 android 14 (screen)',
+    });
+    const without = setup('');
+    await expect(without.controller.crash(report)).resolves.toBeDefined();
+    expect(without.sendMail).not.toHaveBeenCalled();
+  });
+
   it('refuses a blank message', () => {
     const dto = plainToInstance(SendFeedbackDto, { kind: 'idea', message: '  ', canReply: true });
     expect(validateSync(dto).map((e) => e.property)).toEqual(['message']);

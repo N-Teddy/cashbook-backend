@@ -22,6 +22,11 @@ export class AppConfigService {
     return this.configService.get<string>('GLOBAL_PREFIX', 'api/v1');
   }
 
+  /** How many reverse proxies stand in front of the API (0: none, read the socket address). */
+  get trustProxy(): number {
+    return this.configService.get<number>('TRUST_PROXY', 0);
+  }
+
   get dbHost(): string {
     return this.configService.get<string>('DB_HOST', 'localhost');
   }
@@ -42,10 +47,6 @@ export class AppConfigService {
 
   get dbName(): string {
     return this.configService.get<string>('DB_DATABASE', 'cashbook_db');
-  }
-
-  get dbSynchronize(): boolean {
-    return this.configService.get<boolean>('DB_SYNCHRONIZE', true);
   }
 
   get dbLogging(): boolean {

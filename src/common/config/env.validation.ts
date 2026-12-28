@@ -4,13 +4,14 @@ export const envValidationSchema = Joi.object({
   NODE_ENV: Joi.string().valid('development', 'production', 'test').default('development'),
   PORT: Joi.number().default(3000),
   GLOBAL_PREFIX: Joi.string().default('api/v1'),
+  // Reverse proxies in front of the API: without it every caller shares one address and one limit.
+  TRUST_PROXY: Joi.number().integer().min(0).default(0),
 
   DB_HOST: Joi.string().default('localhost'),
   DB_PORT: Joi.number().default(5432),
   DB_USERNAME: Joi.string().default('postgres'),
   DB_PASSWORD: Joi.string().required(),
   DB_DATABASE: Joi.string().default('cashbook_db'),
-  DB_SYNCHRONIZE: Joi.boolean().default(true),
   DB_LOGGING: Joi.boolean().default(false),
 
   SWAGGER_PREFIX: Joi.string().default('docs/swagger'),

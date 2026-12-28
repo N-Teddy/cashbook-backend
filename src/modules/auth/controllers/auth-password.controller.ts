@@ -1,5 +1,6 @@
 import { Body, Controller, HttpCode, HttpStatus, Post, Res, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { AppConfigService } from '../../../common/config/config.service';
 import { SuccessCode } from '../../../common/constants/success-codes';
@@ -40,6 +41,7 @@ export class AuthPasswordController {
   }
 
   @Public()
+  @UseGuards(ThrottlerGuard)
   @Post('forgot-password')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Request password reset OTP code' })
@@ -50,6 +52,7 @@ export class AuthPasswordController {
   }
 
   @Public()
+  @UseGuards(ThrottlerGuard)
   @Post('verify-reset-code')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Verify password reset OTP code and receive a reset token' })
@@ -77,6 +80,7 @@ export class AuthPasswordController {
   }
 
   @Public()
+  @UseGuards(ThrottlerGuard)
   @Post('link-account')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Link email/password credentials to existing Google account via OTP' })

@@ -3,6 +3,7 @@ import { v2 as cloudinary, UploadApiResponse } from 'cloudinary';
 import { AppConfigService } from '../../../common/config/config.service';
 import { ErrorCode } from '../../../common/constants/error-codes';
 import { AppException, BadRequestAppException } from '../../../common/exceptions/app.exception';
+import { storedFileRef } from '../stored-file';
 
 export interface UploadResult {
   url: string;
@@ -121,6 +122,16 @@ export class UploadService implements OnModuleInit {
 
       uploadStream.end(file.buffer);
     });
+  }
+
+  /** Removes the files behind stored URLs, one by one. A failure is logged and the rest go on. */
+  async deleteByUrls(urls: (string | null | undefined)[]): Promise<void> {
+    for (const url of new Set(urls)) {
+      const ref = storedFileRef(url);
+      // A client can store any URL: only files in our own cloud are ours to delete.
+      if (!ref || ref.cloud !== this.configService.cloudinaryCloudName) continue;
+      await this.deleteFile(ref.publicId, ref.resourceType);
+    }
   }
 
   async deleteFile(publicId: string, resourceType: 'image' | 'raw' = 'image'): Promise<boolean> {

@@ -4,6 +4,7 @@ dns.setDefaultResultOrder('ipv4first');
 
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { SwaggerModule } from '@nestjs/swagger';
 import { apiReference } from '@scalar/nestjs-api-reference';
 import compression from 'compression';
@@ -14,7 +15,7 @@ import { AppModule } from './app.module';
 import { AppConfigService } from './common/config/config.service';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
   // Cookie Parser Middleware
   app.use(cookieParser());
@@ -22,6 +23,9 @@ async function bootstrap() {
   // Exception filter and response interceptor are registered in AppModule (they need DI).
 
   const configService = app.get(AppConfigService);
+
+  // The caller's real address, for the sign-in limits.
+  app.set('trust proxy', configService.trustProxy);
 
   // Security & Optimization Middleware
   app.use(

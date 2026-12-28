@@ -57,6 +57,36 @@ $ pnpm run test:e2e
 $ pnpm run test:cov
 ```
 
+## Database changes
+
+The API no longer changes tables by itself (`synchronize` is off and `DB_SYNCHRONIZE` is ignored). Every
+change to an entity needs a migration, and the API runs the pending ones when it starts.
+
+```bash
+# after changing an entity: writes the SQL for the difference with your local database
+$ pnpm migration:generate src/database/migrations/AddSomething
+
+# apply by hand (the API also does this at start) / undo the last one
+$ pnpm migration:run
+$ pnpm migration:revert
+
+# check that entities and database agree (fails when a migration is missing)
+$ pnpm migration:generate src/database/migrations/Check --check
+```
+
+Read the generated file before committing it: a renamed column is written as a drop and an add, which loses
+its data. The first migration (`Baseline`) creates everything on an empty database and does nothing on a
+database that `synchronize` built earlier.
+
+## Before going live
+
+- `SUPPORT_EMAIL`: the mailbox that receives app feedback, app crash reports and server errors (one mail
+  per route per hour). Without it feedback fails, and crashes and server errors are only written to the log.
+- `TRUST_PROXY`: the number of reverse proxies in front of the API. Without it every request seems to
+  come from the proxy and the per-address request limit counts all users together.
+- Sign-in, sign-up and the email-code routes allow 10 tries per email and 100 per address every 15
+  minutes. The counts live in the API process: with more than one instance, move them to a shared store.
+
 ## Deployment
 
 When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.

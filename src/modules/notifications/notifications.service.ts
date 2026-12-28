@@ -121,4 +121,18 @@ export class NotificationsService {
       text: `${message}\n\n${replyTo ? `Reply to: ${replyTo}` : 'No reply wanted.'}`,
     });
   }
+
+  /** A failure in the app or the API, for the team. Never throws: reporting a problem must not cause another. */
+  async sendProblem(subject: string, text: string): Promise<void> {
+    const to = this.configService.supportEmail;
+    if (!to) return;
+    await this.transporter
+      .sendMail({
+        from: this.configService.smtpFrom,
+        to,
+        subject: `Cashbook problem: ${subject}`,
+        text,
+      })
+      .catch(() => undefined);
+  }
 }

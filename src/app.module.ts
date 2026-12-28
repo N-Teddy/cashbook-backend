@@ -3,7 +3,10 @@ import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
 import { AppConfigModule } from './common/config/config.module';
 import { envValidationSchema } from './common/config/env.validation';
-import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
+import {
+  GlobalExceptionFilter,
+  SERVER_ERROR_ALERT,
+} from './common/filters/global-exception.filter';
 import { I18nModule } from './common/i18n/i18n.module';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor';
 import { DatabaseModule } from './database/database.module';
@@ -17,6 +20,7 @@ import { FundsModule } from './modules/funds/funds.module';
 import { HealthModule } from './modules/health/health.module';
 import { LedgerModule } from './modules/ledger/ledger.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { NotificationsService } from './modules/notifications/notifications.service';
 import { PeopleModule } from './modules/people/people.module';
 import { PlacesModule } from './modules/places/places.module';
 import { ProfilesModule } from './modules/profiles/profiles.module';
@@ -58,6 +62,12 @@ import { UploadModule } from './modules/upload/upload.module';
     FeedbackModule,
   ],
   providers: [
+    {
+      provide: SERVER_ERROR_ALERT,
+      inject: [NotificationsService],
+      useFactory: (mail: NotificationsService) => (subject: string, text: string) =>
+        mail.sendProblem(subject, text),
+    },
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },
     { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },
   ],
