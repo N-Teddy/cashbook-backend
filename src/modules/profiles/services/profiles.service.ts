@@ -93,6 +93,23 @@ export class ProfilesService {
     });
   }
 
+  /** The list with what each profile holds, so the app can say what deleting one erases. */
+  async findAllWithCounts(
+    userId: string,
+  ): Promise<(ProfileEntity & { accountCount: number; entryCount: number })[]> {
+    const profiles = await this.findAllUserProfiles(userId);
+    return Promise.all(
+      profiles.map(async (profile) =>
+        Object.assign(profile, {
+          accountCount: await this.accountRepository.count({ where: { profileId: profile.id } }),
+          entryCount: await this.transactionRepository.count({
+            where: { profileId: profile.id },
+          }),
+        }),
+      ),
+    );
+  }
+
   async findProfileById(userId: string, profileId: string): Promise<ProfileEntity> {
     const profile = await this.profileRepository.findOne({
       where: { id: profileId, userId },

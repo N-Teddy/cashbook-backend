@@ -57,7 +57,7 @@ export class ProfilesController {
   @ApiOperation({ summary: 'List all profiles owned by authenticated user' })
   @ApiResponse({ status: 200, description: 'List of active profiles.' })
   async findAllUserProfiles(@CurrentUser() user: UserEntity): Promise<ProfileEntity[]> {
-    return this.profilesService.findAllUserProfiles(user.id);
+    return this.profilesService.findAllWithCounts(user.id);
   }
 
   @Get(':id')
