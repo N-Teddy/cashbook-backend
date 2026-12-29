@@ -1,4 +1,6 @@
 import {
+  AfterInsert,
+  AfterLoad,
   Column,
   Entity,
   Index,
@@ -9,6 +11,7 @@ import {
   type Relation,
 } from 'typeorm';
 import { SharedFundEntryType } from '../../common/enums/shared-fund-entry-type.enum';
+import { avatarPath, guestSeed } from '../../common/utils/avatar.util';
 import { AccountEntity } from './account.entity';
 import { BaseEntity } from './base.entity';
 import { CategoryEntity } from './category.entity';
@@ -120,4 +123,15 @@ export class SharedFundContributionEntity extends BaseEntity {
 
   @Column({ name: 'sync_status', type: 'varchar', length: 30, default: 'synced' })
   syncStatus: string;
+
+  /** Path of the avatar drawn for a contributor who is only a typed name (computed, not stored). */
+  tempContributorAvatar?: string | null;
+
+  @AfterLoad()
+  @AfterInsert()
+  setAvatar() {
+    this.tempContributorAvatar = this.tempContributorName
+      ? avatarPath(guestSeed(this.sharedFundId, this.tempContributorName))
+      : null;
+  }
 }

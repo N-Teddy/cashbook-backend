@@ -1,4 +1,14 @@
-import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
+import {
+  AfterInsert,
+  AfterLoad,
+  AfterUpdate,
+  Column,
+  Entity,
+  Index,
+  JoinColumn,
+  ManyToOne,
+} from 'typeorm';
+import { avatarPath } from '../../common/utils/avatar.util';
 import { BaseEntity } from './base.entity';
 import { ProfileEntity } from './profile.entity';
 
@@ -38,4 +48,14 @@ export class PersonEntity extends BaseEntity {
 
   /** Live ledger entries with this person (computed on reads, not stored). */
   transactionCount?: number;
+
+  /** Path of the drawn avatar that stands in for a missing photo (computed, not stored). */
+  avatar?: string | null;
+
+  @AfterLoad()
+  @AfterInsert()
+  @AfterUpdate()
+  setAvatar() {
+    this.avatar = this.image ? null : avatarPath(this.id);
+  }
 }

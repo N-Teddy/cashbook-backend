@@ -12,6 +12,7 @@ import { ResponseInterceptor } from './common/interceptors/response.interceptor'
 import { DatabaseModule } from './database/database.module';
 import { AccountsModule } from './modules/accounts/accounts.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { AvatarsModule } from './modules/avatars/avatars.module';
 import { CategoriesTagsModule } from './modules/categories-tags/categories-tags.module';
 import { CollectionsModule } from './modules/collections/collections.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
@@ -43,6 +44,7 @@ import { UploadModule } from './modules/upload/upload.module';
     DatabaseModule,
     HealthModule,
     AuthModule,
+    AvatarsModule,
     ProfilesModule,
     NotificationsModule,
     CategoriesTagsModule,
